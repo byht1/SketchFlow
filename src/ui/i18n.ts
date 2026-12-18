@@ -45,13 +45,16 @@ export function pickLanguage(candidates: readonly string[]): Language {
 export const initialLanguage = (stored: string | null, browser: readonly string[]): Language =>
   parseLanguage(stored) ?? pickLanguage(browser);
 
-/** `key` in `lang`, with `{name}` replaced by `params.name` (unknown names stay as they are). */
-export function translate(lang: Language, key: MessageKey, params?: MessageParams): string {
-  const text = dictionaries[lang][key];
+/** `text` with `{name}` replaced by `params.name` (unknown names stay as they are). */
+export function fillParams(text: string, params?: MessageParams): string {
   if (!params) return text;
   return text.replace(/\{(\w+)\}/g, (match, name: string) =>
     Object.hasOwn(params, name) ? String(params[name]) : match,
   );
 }
+
+/** `key` in `lang`, with `{name}` placeholders filled from `params`. */
+export const translate = (lang: Language, key: MessageKey, params?: MessageParams): string =>
+  fillParams(dictionaries[lang][key], params);
 
 export type Translate = (key: MessageKey, params?: MessageParams) => string;
