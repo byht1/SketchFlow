@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Stroke } from '../../src/input/types';
-import { emptyDiagram } from '../../src/model';
+import { addNode, emptyDiagram } from '../../src/model';
+import type { Diagram } from '../../src/model';
 import type { Recognition } from '../../src/recognition';
 import { commitStroke, initialCommitState } from '../../src/ui/commitStroke';
 
@@ -127,5 +128,66 @@ describe('commitStroke', () => {
     expect(fs.points[0]).toEqual({ x: 0, y: 0 });
     expect(fs.points[1]!.y).toBeLessThan(10);
     expect('t' in fs.points[0]!).toBe(false);
+  });
+
+  describe('binding', () => {
+    // two boxes: a at x 0..100, b at x 300..400 (both y 0..60)
+    const twoBoxes = (): Diagram =>
+      [
+        { id: 'a', x: 0 },
+        { id: 'b', x: 300 },
+      ].reduce(
+        (d, n) =>
+          addNode(d, {
+            id: n.id,
+            shape: 'rectangle',
+            bounds: { x: n.x, y: 0, width: 100, height: 60 },
+            label: '',
+          }),
+        emptyDiagram(),
+      );
+
+    it('binds an arrow drawn between two shapes', () => {
+      const arrow: Recognition = {
+        kind: 'arrow',
+        from: { x: 105, y: 30 },
+        to: { x: 290, y: 35 },
+        confidence: 0.9,
+      };
+      const r = commitStroke(twoBoxes(), initialCommitState, stroke(0), arrow);
+      const e = r.diagram.edges[r.created.id]!;
+      expect(e.source.nodeId).toBe('a');
+      expect(e.target.nodeId).toBe('b');
+    });
+
+    it('leaves a line within one shape unbound at its second end', () => {
+      const line: Recognition = {
+        kind: 'line',
+        from: { x: 10, y: 10 },
+        to: { x: 90, y: 50 },
+        confidence: 0.9,
+      };
+      const r = commitStroke(twoBoxes(), initialCommitState, stroke(0), line);
+      const e = r.diagram.edges[r.created.id]!;
+      expect(e.source.nodeId).toBe('a');
+      expect(e.target.nodeId).toBeNull();
+    });
+
+    it('keeps bindings when a two-stroke arrow is formed', () => {
+      const line: Recognition = {
+        kind: 'line',
+        from: { x: 110, y: 30 },
+        to: { x: 290, y: 30 },
+        confidence: 0.9,
+      };
+      const r1 = commitStroke(twoBoxes(), initialCommitState, stroke(1000), line);
+      // head drawn at the `from` end: the arrow points from b to a
+      const head: Recognition = { kind: 'arrowhead', tip: { x: 112, y: 31 }, confidence: 0.9 };
+      const r2 = commitStroke(r1.diagram, r1.state, stroke(1500), head);
+      const e = r2.diagram.edges[r1.created.id]!;
+      expect(e.directed).toBe(true);
+      expect(e.source.nodeId).toBe('b');
+      expect(e.target.nodeId).toBe('a');
+    });
   });
 });

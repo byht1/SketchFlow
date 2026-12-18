@@ -4,6 +4,7 @@
  */
 import { smoothPoints } from '../input/helpers.ts';
 import type { Stroke } from '../input/types.ts';
+import { bindEdge, rebindEdge } from '../model/binding.ts';
 import {
   addEdge,
   addFreeStroke,
@@ -64,7 +65,8 @@ export function commitStroke(
     case 'line':
     case 'arrow': {
       const directed = recognition.kind === 'arrow';
-      const edge = createEdge(recognition.from, recognition.to, directed);
+      // Ends that start or finish at a shape bind to it: the edge becomes a connection.
+      const edge = bindEdge(diagram, createEdge(recognition.from, recognition.to, directed));
       const lastLine = directed
         ? null
         : { from: recognition.from, to: recognition.to, time: endTime(stroke), edgeId: edge.id };
@@ -81,7 +83,10 @@ export function commitStroke(
         line && diagram.edges[line.edgeId] ? combineArrow(line, recognition, startTime) : null;
       if (!line || !arrow) return asFreeStroke(diagram, stroke);
       return {
-        diagram: convertLineToArrow(diagram, line.edgeId, arrow.from, arrow.to),
+        diagram: rebindEdge(
+          convertLineToArrow(diagram, line.edgeId, arrow.from, arrow.to),
+          line.edgeId,
+        ),
         state: { lastLine: null },
         created: { type: 'edge', id: line.edgeId },
       };
