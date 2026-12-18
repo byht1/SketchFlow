@@ -6,6 +6,26 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icon.svg" />
     <meta name="theme-color" content="#fbfbf9" />
+    <script>
+      // Apply the stored theme before first paint (no flash). Mirrors src/ui/theme.ts.
+      (function () {
+        var mode = null;
+        try {
+          mode = localStorage.getItem('sketchflow:theme');
+        } catch (e) {
+          mode = null; // storage blocked: follow the system
+        }
+        var osDark = !!(
+          window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        );
+        var theme = mode === 'light' || mode === 'dark' ? mode : osDark ? 'dark' : 'light';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#16181d' : '#fbfbf9');
+      })();
+    </script>
     <meta
       name="description"
       content="Sketch a diagram freehand; SketchFlow turns it into a clean, aligned diagram."

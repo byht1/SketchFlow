@@ -61,6 +61,7 @@ import { isEditableTarget, isFileShortcut, shortcutFor } from './shortcuts.ts';
 import { Toolbar } from './Toolbar.tsx';
 import type { ExportKind } from './Toolbar.tsx';
 import { useCanvasGestures } from './useCanvasGestures.ts';
+import { useTheme } from './useTheme.ts';
 import {
   browserStorage,
   createAutosaver,
@@ -115,6 +116,7 @@ export function App(props: AppProps) {
 
 function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const t = useT();
+  const theme = useTheme();
   // Restore the autosaved diagram (a corrupted one is ignored: start empty).
   const [editor, setEditor] = useState<EditorState>(() =>
     createEditorState(loadAutosave(browserStorage()) ?? undefined),
@@ -530,6 +532,8 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         canExport={!isDiagramEmpty(present)}
         notice={notice}
         onDismissNotice={() => setNotice(null)}
+        themeMode={theme.mode}
+        onThemeModeChange={theme.setMode}
       />
       <svg
         className={canvasClass}

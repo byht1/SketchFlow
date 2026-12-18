@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOSAVE_KEY } from '../../src/storage';
 import { App } from '../../src/ui/App';
 import { LANGUAGE_KEY } from '../../src/ui/i18n';
+import { THEME_KEY } from '../../src/ui/theme';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -205,5 +206,49 @@ describe('App (jsdom smoke)', () => {
     act(() => root.render(createElement(App)));
     // jsdom reports navigator.languages = ['en-US', 'en'].
     expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('cycles the theme system → light → dark, stores it and follows OS changes live', () => {
+    let osDark = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      get matches() {
+        return osDark && q.includes('dark');
+      },
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    }));
+    try {
+      act(() => root.render(createElement(App)));
+      const html = document.documentElement;
+      const toggle = container.querySelector('button.sf-theme-toggle') as HTMLButtonElement;
+      expect(toggle.dataset.mode).toBe('system');
+      expect(toggle.getAttribute('aria-label')).toBe('Theme: System. Click to switch to Light.');
+      expect(html.dataset.theme).toBe('light');
+
+      // System mode follows the OS while the app is open.
+      act(() => {
+        osDark = true;
+        listeners.forEach((fn) => fn());
+      });
+      expect(html.dataset.theme).toBe('dark');
+      expect(html.style.colorScheme).toBe('dark');
+
+      act(() => toggle.click());
+      expect(toggle.dataset.mode).toBe('light');
+      expect(html.dataset.theme).toBe('light');
+      act(() => toggle.click());
+      expect(html.dataset.theme).toBe('dark');
+      expect(localStorage.getItem(THEME_KEY)).toBe('dark');
+
+      // An explicit mode ignores the OS.
+      act(() => {
+        osDark = false;
+        listeners.forEach((fn) => fn());
+      });
+      expect(html.dataset.theme).toBe('dark');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

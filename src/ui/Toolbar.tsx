@@ -4,6 +4,8 @@ import { LANGUAGE_NAMES, LANGUAGES, parseLanguage } from './i18n.ts';
 import type { MessageKey } from './i18n.ts';
 import { useI18n, useT } from './i18nContext.ts';
 import type { Notice } from './notice.ts';
+import { nextThemeMode } from './theme.ts';
+import type { ThemeMode } from './theme.ts';
 
 export type ExportKind = 'svg' | 'png' | 'drawio' | 'mermaid' | 'copyMermaid';
 
@@ -30,6 +32,8 @@ export interface ToolbarProps {
   /** The latest message (an error or a confirmation), or null. */
   notice: Notice | null;
   onDismissNotice: () => void;
+  themeMode: ThemeMode;
+  onThemeModeChange: (mode: ThemeMode) => void;
 }
 
 const EXPORT_ITEMS: [ExportKind, MessageKey][] = [
@@ -99,6 +103,38 @@ function ExportMenu({
         </div>
       )}
     </div>
+  );
+}
+
+const THEME_ICONS: Record<ThemeMode, string> = {
+  // U+FE0E asks for the text (not emoji) form, so the icon follows the ink colour.
+  system: '\u25D0',
+  light: '\u2600\uFE0E',
+  dark: '\u263E\uFE0E',
+};
+
+const THEME_NAMES: Record<ThemeMode, MessageKey> = {
+  system: 'themeSystem',
+  light: 'themeLight',
+  dark: 'themeDark',
+};
+
+/** One compact button cycling system → light → dark; its label names the current mode. */
+function ThemeToggle({ mode, onChange }: { mode: ThemeMode; onChange: (m: ThemeMode) => void }) {
+  const t = useT();
+  const next = nextThemeMode(mode);
+  const label = t('themeTitle', { mode: t(THEME_NAMES[mode]), next: t(THEME_NAMES[next]) });
+  return (
+    <button
+      type="button"
+      className="sf-theme-toggle"
+      data-mode={mode}
+      aria-label={label}
+      title={label}
+      onClick={() => onChange(next)}
+    >
+      <span aria-hidden="true">{THEME_ICONS[mode]}</span>
+    </button>
   );
 }
 
@@ -181,6 +217,7 @@ export function Toolbar(props: ToolbarProps) {
         </button>
       </div>
       <div className="sf-actions" role="group" aria-label={t('groupSettings')}>
+        <ThemeToggle mode={props.themeMode} onChange={props.onThemeModeChange} />
         <LanguageSelect />
       </div>
       {notice ? (
