@@ -27,9 +27,22 @@ orthogonal arrows, with a smooth animation.
 
 ## Features
 
-- One pencil tool. Strokes are recognized locally (no server, no AI): rectangle,
-  ellipse, diamond, line, arrow drawn in one stroke, or a line plus a "V" head.
-  Anything else stays as a free stroke.
+- **Pencil** (the default tool). Strokes are recognized locally (no server, no
+  AI): rectangle, ellipse, diamond, line, arrow drawn in one stroke, or a line
+  plus a "V" head. Anything else stays as a free stroke.
+- **Tool panel** on the left (a bottom bar on narrow screens): Pencil, Select
+  (click, Shift+click, marquee, move, 8 resize handles; Shift keeps the aspect
+  ratio), Eraser (removes every element the path touches; one undo step),
+  Arrow (a straight arrow from point to point that binds to shapes; Shift draws
+  a plain line) and Text (free text on the canvas, or the label of a shape or
+  arrow).
+- **Shape library**: rectangle, rounded rectangle (pill), ellipse, diamond,
+  parallelogram (input/output) and cylinder (database). Drag a shape onto the
+  canvas, or click it and then click (standard size) or drag (any size) on the
+  canvas. The tool returns to Select after one shape; hold Shift to place more.
+- **Colours**: select elements and set the line, fill and text colour. Each has
+  _Auto_ (follows the theme), 8 presets that read well in both themes, and a
+  custom colour. Every export keeps the colours.
 - Arrows bind to the shapes they start or end on and follow them when you move
   the shapes.
 - **Align** (Shift+A): layout with [elkjs](https://github.com/kieler/elkjs)
@@ -37,7 +50,7 @@ orthogonal arrows, with a smooth animation.
   routes, room for edge labels, animated transition. **Auto** aligns after each
   new shape, arrow or label; one undo reverts the stroke and its layout.
 - Labels: double-click (or double-tap) a shape or an arrow. Long labels wrap.
-- Undo/redo, select, drag, delete.
+- Undo/redo, select, drag, delete. One gesture is one undo step.
 - Save and open `*.sketchflow.json`; autosave in the browser (`localStorage`).
 - Export: SVG, PNG, draw.io (`.drawio`), Mermaid (`.mmd`, or copy to clipboard).
 - Works offline (service worker), no CDN.
@@ -70,7 +83,11 @@ More: `npm run lint`, `npm run typecheck`, `npm run format`,
 | Redo                       | Ctrl+Shift+Z or Ctrl+Y                 |
 | Align the whole diagram    | Shift+A                                |
 | Delete the selection       | Delete or Backspace                    |
-| Clear the selection        | Escape (also cancels a drag)           |
+| Pencil / Select / Eraser   | P / V / E                              |
+| Arrow / Text               | A / T                                  |
+| Cancel the current gesture | Escape                                 |
+| Leave the shape tool       | Escape                                 |
+| Clear the selection        | Escape (when nothing else is going on) |
 | Save                       | Ctrl+S                                 |
 | Open                       | Ctrl+O                                 |
 | Edit a label               | Double-click or double-tap the element |
@@ -195,19 +212,29 @@ real handwriting and prints per-kind accuracy.
 
 ### File formats
 
-- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 1, "diagram": … }`.
-  Opening validates every field; an arrow end bound to a missing shape is
-  unbound instead of failing.
+- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 2, "diagram": … }`.
+  Version 2 adds free text (`diagram.texts`) and an optional `style` per
+  element (`stroke`, `fill`, `text` as `#rrggbb`; no value means Auto). Version 1
+  files still open. Opening validates every field; an arrow end bound to a
+  missing shape is unbound instead of failing.
+- SVG and PNG: explicit colours as set; Auto colours use the light palette.
 - draw.io: uncompressed XML. Laid-out routes keep their bends and connection
-  points. Free strokes become unconnected curved lines.
-- Mermaid: `flowchart TD`/`LR`; ellipses become stadium nodes `(["…"])`. Arrows
-  not connected at both ends and free strokes are skipped, with a `%%` comment.
+  points. Free strokes become unconnected curved lines; free text becomes text
+  cells. New shapes use native draw.io styles (`rounded=1;arcSize=50`,
+  `shape=parallelogram`, `shape=cylinder3`); colours map to `strokeColor`,
+  `fillColor` and `fontColor`.
+- Mermaid: `flowchart TD`/`LR`; ellipses become stadium nodes `(["…"])`,
+  rounded rectangles `("…")`, parallelograms `[/"…"/]` and cylinders `[("…")]`.
+  Colours become `style` and `linkStyle` lines. Arrows not connected at both
+  ends, free strokes and free text are skipped, with a `%%` comment.
 
 ## Limitations
 
 - No handwriting recognition: type labels.
 - ELK minimizes edge crossings but cannot always avoid them.
-- No self-loops, groups, colors or zoom/pan in v1.
+- No self-loops, groups, fixed connection points or zoom/pan yet.
+- Only rectangles, ellipses and diamonds are recognized from strokes; take the
+  other shapes from the library.
 - Text width in the browser is measured; elsewhere (tests) it is estimated, so
   exported files may wrap labels a little differently in other tools.
 - PNG export renders through the browser; fonts follow the system font.
@@ -217,7 +244,9 @@ real handwriting and prints per-kind accuracy.
 SketchFlow — редактор схем у браузері: малюєте від руки прямокутники, кола,
 ромби і стрілки, а кнопка **«Вирівняти»** перекладає всю схему: однакові
 розміри, сітка, охайні ортогональні стрілки, плавна анімація. Підпис додає
-подвійний клік. Є збереження у файл, автозбереження в браузері, експорт у SVG,
+подвійний клік. Панель інструментів (олівець, виділення, гумка, стрілка,
+текст), бібліотека фігур (зокрема заокруглений блок, паралелограм і циліндр) та
+кольори ліній, заливки й тексту. Є збереження у файл, автозбереження в браузері, експорт у SVG,
 PNG, draw.io і Mermaid, робота офлайн. Світла і темна теми (або як у системі),
 інтерфейс англійською, німецькою та українською.
 

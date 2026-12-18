@@ -38,6 +38,12 @@ Thank you for helping. Small, focused pull requests are easiest to review.
 - Colours go through `--sf-*` variables in `src/ui/tokens.css`, never literal
   values in components. Add a new token to both `:root` and
   `:root[data-theme='dark']`. Exports use `SVG_COLORS`, not CSS variables.
+  User colours (`style` on elements) are the exception: they are data, stored
+  as `#rrggbb` and drawn inline. Presets live in `src/ui/palette.ts` and must
+  pass `tests/ui/contrast.test.ts` in both themes.
+- A new shape kind goes into `SHAPE_KINDS` (`src/model/shapeKinds.ts`). The type
+  checker then points at every place that needs it: geometry, `shapeSvg`,
+  `STANDARD_SIZE`, draw.io and Mermaid exports, the library icon and its name.
 - Do not load anything from a CDN: the app must work offline.
 
 ## Translations
