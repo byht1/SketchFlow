@@ -1,11 +1,15 @@
 /**
  * Binding rule: an edge end binds to a node if it is inside the node or within
  * BIND_DISTANCE px of its outline; the nearest node wins. The second end never
- * binds to the node of the first end (no self-loops in v1).
+ * binds to the node of the first end (no self-loops in v1). A bound end is then
+ * attached to one of the node's four ports (see `choosePort` in ports.ts).
  */
 import type { Vec } from '../geometry/types.ts';
-import { containsPoint, distanceToOutline } from './shapeGeometry.ts';
-import type { Diagram, DiagramEdge } from './types.ts';
+import { distance } from '../geometry/vec.ts';
+import { PORT_HIT, choosePort, nearestPort, portPoint } from './ports.ts';
+import type { Port } from './ports.ts';
+import { containsPoint, distanceToOutline, nodeCenter } from './shapeGeometry.ts';
+import type { Diagram, DiagramEdge, DiagramNode, EdgeEnd } from './types.ts';
 
 export const BIND_DISTANCE = 24;
 
@@ -35,15 +39,73 @@ export function findBindTarget(
   return best;
 }
 
-/** Recompute both end bindings from the ends' stored points; the source binds first. */
-export function bindEdge(d: Diagram, edge: DiagramEdge): DiagramEdge {
+export interface BindOptions {
+  /**
+   * Lock a port when the end was drawn within PORT_HIT of its dot (the Arrow tool:
+   * the user aimed at that port). Otherwise ports are auto-picked (not locked).
+   */
+  lockOnDot?: boolean;
+}
+
+/** `end` bound to `node` (or unbound when `node` is undefined), `other` = the other end's point. */
+export function attachEnd(
+  end: EdgeEnd,
+  node: DiagramNode | undefined,
+  other: Vec | null,
+  opts: BindOptions & { port?: Port; locked?: boolean } = {},
+): EdgeEnd {
+  const out: EdgeEnd = { nodeId: node ? node.id : null, point: { ...end.point } };
+  if (!node) return out;
+  const port = opts.port ?? choosePort(node, end.point, other);
+  out.port = port;
+  const locked =
+    opts.locked ??
+    (opts.lockOnDot === true && distance(end.point, portPoint(node, port)) <= PORT_HIT);
+  if (locked) out.portLocked = true;
+  return out;
+}
+
+/**
+ * Recompute both end bindings (node and port) from the ends' stored points; the
+ * source binds first.
+ */
+export function bindEdge(d: Diagram, edge: DiagramEdge, opts: BindOptions = {}): DiagramEdge {
   const sourceId = findBindTarget(d, edge.source.point);
   const targetId = findBindTarget(d, edge.target.point, sourceId);
   return {
     ...edge,
-    source: { ...edge.source, nodeId: sourceId },
-    target: { ...edge.target, nodeId: targetId },
+    source: attachEnd(
+      edge.source,
+      sourceId ? d.nodes[sourceId] : undefined,
+      edge.target.point,
+      opts,
+    ),
+    target: attachEnd(
+      edge.target,
+      targetId ? d.nodes[targetId] : undefined,
+      edge.source.point,
+      opts,
+    ),
   };
+}
+
+/** Where an end "is" for the other end: its node's center, else its stored point. */
+export function endAnchor(d: Diagram, end: EdgeEnd): Vec {
+  const node = end.nodeId === null ? undefined : d.nodes[end.nodeId];
+  return node ? nodeCenter(node) : end.point;
+}
+
+/**
+ * The port of a bound end: its stored port, or (for hand-built data without one)
+ * the port facing the other end. Null for an unbound end or a missing node.
+ */
+export function endPort(d: Diagram, edge: DiagramEdge, which: 'source' | 'target'): Port | null {
+  const end = edge[which];
+  const node = end.nodeId === null ? undefined : d.nodes[end.nodeId];
+  if (!node) return null;
+  if (end.port) return end.port;
+  const other = which === 'source' ? edge.target : edge.source;
+  return nearestPort(node, endAnchor(d, other));
 }
 
 /** `bindEdge` for an edge already in the diagram; returns `d` if the edge is missing. */

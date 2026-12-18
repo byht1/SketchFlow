@@ -55,13 +55,28 @@ describe('moveNodes', () => {
     expect(m.nodes.b).toBe(d.nodes.b);
   });
 
-  it('makes bound edges follow (via edgePolyline)', () => {
+  it('makes bound edges follow on the same ports (via edgePolyline)', () => {
     const d = sample();
-    const m = moveNodes(d, ['b'], 0, 100);
-    expect(edgePolyline(m, m.edges.ab!)[1]).not.toEqual(edgePolyline(d, d.edges.ab!)[1]);
-    // b moved down; edge a→b now ends on b's left side, centered on b
-    const [, end] = edgePolyline(m, m.edges.ab!);
-    expect(end!.x).toBeCloseTo(300);
+    const ab = d.edges.ab!;
+    const ported = {
+      ...d,
+      edges: {
+        ...d.edges,
+        ab: {
+          ...ab,
+          source: { ...ab.source, port: 'E' as const },
+          target: { ...ab.target, port: 'W' as const },
+        },
+      },
+    };
+    const m = moveNodes(ported, ['b'], 0, 100);
+    expect(m.edges.ab!.source.port).toBe('E');
+    expect(m.edges.ab!.target.port).toBe('W');
+    const pts = edgePolyline(m, m.edges.ab!);
+    // From a's E port to b's W port, which moved down with b.
+    expect(pts[0]).toEqual({ x: 100, y: 30 });
+    expect(pts.at(-1)).toEqual({ x: 300, y: 130 });
+    expect(pts.slice(1).every((p, i) => p.x === pts[i]!.x || p.y === pts[i]!.y)).toBe(true);
   });
 
   it('clears waypoints of edges bound to a moved node', () => {

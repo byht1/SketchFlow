@@ -1,4 +1,5 @@
 import type { Rect, Vec } from '../geometry/types.ts';
+import type { Port } from './ports.ts';
 import type { ShapeKind } from './shapeKinds.ts';
 
 /**
@@ -32,10 +33,18 @@ export interface DiagramNode {
   style?: NodeStyle;
 }
 
-/** `point` is used when `nodeId` is null (an unbound end). */
+/**
+ * One end of an edge. Unbound (`nodeId` null): drawn at `point`. Bound: drawn at
+ * the node's `port` (required whenever `nodeId` is set; `point` then only records
+ * where the end was drawn). `portLocked` marks a port the user chose on purpose
+ * (dragged the end onto it, or drew onto its dot with the Arrow tool); Align keeps
+ * locked ports and may re-pick the others to suit the layout direction.
+ */
 export interface EdgeEnd {
   nodeId: string | null;
   point: Vec;
+  port?: Port;
+  portLocked?: boolean;
 }
 
 export interface DiagramEdge {

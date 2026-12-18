@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_NODE_SIZE, handlePosition, resizeBounds, setNodeBounds } from '../../src/model';
+import {
+  MIN_NODE_SIZE,
+  handlePosition,
+  portPoint,
+  resizeBounds,
+  setNodeBounds,
+} from '../../src/model';
+import { edgePolyline } from '../../src/render/edgeGeometry';
 import { diagram, edge, node } from '../layout/fixtures';
 
 const b = { x: 100, y: 100, width: 200, height: 100 };
@@ -69,5 +76,25 @@ describe('setNodeBounds', () => {
     expect(d.edges.e!.waypoints).toHaveLength(1);
     expect(setNodeBounds(d, 'a', { ...d.nodes.a!.bounds })).toBe(d);
     expect(setNodeBounds(d, 'zz', { x: 0, y: 0, width: 1, height: 1 })).toBe(d);
+  });
+
+  it('keeps bound edges on the same ports', () => {
+    const base = edge('e', 'a', 'b');
+    const d = diagram(
+      [node('a', 'rectangle', 0, 0), node('b', 'rectangle', 0, 200)],
+      [
+        {
+          ...base,
+          source: { ...base.source, port: 'E' },
+          target: { ...base.target, port: 'N', portLocked: true },
+        },
+      ],
+    );
+    const r = setNodeBounds(d, 'a', { x: 0, y: 0, width: 200, height: 100 });
+    expect(r.edges.e!.source).toMatchObject({ nodeId: 'a', port: 'E' });
+    expect(r.edges.e!.target).toMatchObject({ nodeId: 'b', port: 'N', portLocked: true });
+    const pts = edgePolyline(r, r.edges.e!);
+    expect(pts[0]).toEqual({ x: 200, y: 50 });
+    expect(pts.at(-1)).toEqual(portPoint(r.nodes.b!, 'N'));
   });
 });

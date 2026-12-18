@@ -23,3 +23,5 @@ export * from './label.ts';
 export * from './freeText.ts';
 export * from './style.ts';
 export * from './resize.ts';
+export * from './ports.ts';
+export * from './portRoute.ts';
