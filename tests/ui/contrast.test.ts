@@ -5,6 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readableTextOn } from '../../src/model/style';
+import { FILL_PRESETS, INK_PRESETS } from '../../src/ui/palette';
 
 type Rgba = [number, number, number, number];
 
@@ -82,6 +84,11 @@ const PAIRS: [string, string, number][] = [
   ['--sf-ink-soft', '--sf-bg', 3],
   ['--sf-live', '--sf-bg', 3],
   ['--sf-live', '--sf-node-fill', 3],
+  // Tool feedback: eraser trail, resize handles, the selected tool.
+  ['--sf-eraser', '--sf-bg', 3],
+  ['--sf-eraser', '--sf-node-fill', 3],
+  ['--sf-live', '--sf-surface', 3],
+  ['--sf-live', '--sf-panel', 3],
 ];
 
 describe('theme contrast (WCAG AA)', () => {
@@ -99,6 +106,31 @@ describe('theme contrast (WCAG AA)', () => {
       });
     }
   }
+
+  // Preset colours are stored as they are and shown in both themes (src/ui/palette.ts).
+  const hex = (c: string) => parseColor(c);
+  for (const { color, name } of INK_PRESETS) {
+    for (const [theme, vars] of Object.entries(themes)) {
+      for (const back of ['--sf-bg', '--sf-node-fill']) {
+        it(`ink preset ${name} on ${theme} ${back} ≥ 3`, () => {
+          expect(contrast(hex(color), parseColor(vars[back]!))).toBeGreaterThanOrEqual(3);
+        });
+      }
+    }
+  }
+  for (const { color, name } of FILL_PRESETS) {
+    it(`fill preset ${name}: auto text on it ≥ 4.5`, () => {
+      expect(contrast(hex(readableTextOn(color)), hex(color))).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+  it('auto text stays legible on any custom fill (mid-greys are the worst case)', () => {
+    for (const fill of ['#000000', '#ffffff', '#777777', '#1c7ed6', '#e03131', '#ffff00'])
+      expect(contrast(hex(readableTextOn(fill)), hex(fill))).toBeGreaterThanOrEqual(3);
+  });
+  it('has 8 distinct presets of each kind', () => {
+    expect(new Set(INK_PRESETS.map((p) => p.color)).size).toBe(8);
+    expect(new Set(FILL_PRESETS.map((p) => p.color)).size).toBe(8);
+  });
 
   it('the dark theme overrides every light token', () => {
     expect(Object.keys(tokens(":root[data-theme='dark']")).sort()).toEqual(

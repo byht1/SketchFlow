@@ -3,9 +3,10 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Rect, Vec } from '../geometry/types.ts';
 import type { Stroke } from '../input/types.ts';
 import { clearDiagram, isDiagramEmpty } from '../model/diagram.ts';
-import { deleteElements, moveElements } from '../model/edit.ts';
+import { deleteElements } from '../model/edit.ts';
+import { addFreeText, createFreeText, freeTextBox } from '../model/freeText.ts';
 import { canRedo, canUndo, redo, setSettings, undo } from '../model/history.ts';
-import { labelOfElement } from '../model/label.ts';
+import { labelOfElement, normalizeLabel } from '../model/label.ts';
 import {
   emptySelection,
   isSelectionEmpty,
@@ -13,6 +14,9 @@ import {
   selectionAfterClick,
 } from '../model/selection.ts';
 import type { ElementIds, ElementRef } from '../model/selection.ts';
+import { setStyle, styleSummary } from '../model/style.ts';
+import type { StyleProp } from '../model/style.ts';
+import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Diagram } from '../model/types.ts';
 import { deserialize, FILE_EXTENSION, serialize } from '../export/json.ts';
 import { toDrawio } from '../export/drawio.ts';
@@ -28,9 +32,11 @@ import { edgeLabelBox, edgeLabelCenter } from '../render/labels.ts';
 import { SelectionOverlay } from '../render/SelectionOverlay.tsx';
 import { DotGrid, Ghosts, LiveStroke } from '../render/StrokeLayers.tsx';
 import type { Ghost } from '../render/StrokeLayers.tsx';
+import { ToolOverlay } from '../render/ToolOverlay.tsx';
 import { animatedFrame } from '../render/tween.ts';
 import { useDiagramTween } from '../render/useDiagramTween.ts';
 import {
+  applyAutoEdit,
   applyEdit,
   applyLabel,
   applyLayout,
@@ -40,14 +46,7 @@ import {
   travel,
 } from './editorState.ts';
 import type { EditorState } from './editorState.ts';
-import {
-  classifyPress,
-  dragTargets,
-  hitTest,
-  isDoubleTap,
-  labelTargetAt,
-  pendingArrowEnds,
-} from './gesture.ts';
+import { dragTargets, hitTest, isDoubleTap, labelTargetAt, pendingArrowEnds } from './gesture.ts';
 import type { Tap } from './gesture.ts';
 import { useT } from './i18nContext.ts';
 import { I18nProvider } from './I18nProvider.tsx';
@@ -58,8 +57,29 @@ import { LabelEditor } from './LabelEditor.tsx';
 import { RecordPanel } from './RecordPanel.tsx';
 import { buildFixture, downloadFixture, isRecordShortcut, recordModeFromUrl } from './record.ts';
 import { isEditableTarget, isFileShortcut, shortcutFor } from './shortcuts.ts';
+import { StylePanel } from './StylePanel.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import type { ExportKind } from './Toolbar.tsx';
+import {
+  classifyToolPress,
+  cursorFor,
+  moveSelection,
+  rectFrom,
+  resizableNode,
+} from './toolGestures.ts';
+import type { PressTarget } from './toolGestures.ts';
+import { ToolPanel } from './ToolPanel.tsx';
+import { gestureGhost, gestureResult, gestureSelection, gestureView } from './toolPreview.ts';
+import type { Gesture } from './toolPreview.ts';
+import {
+  afterPlace,
+  applyEscape,
+  chooseTool,
+  escapeStep,
+  initialToolState,
+  toolForKey,
+} from './tools.ts';
+import type { Tool, ToolState } from './tools.ts';
 import { useCanvasGestures } from './useCanvasGestures.ts';
 import { useTheme } from './useTheme.ts';
 import {
@@ -75,30 +95,74 @@ import {
 
 const defaultRecognizer: Recognizer = new HeuristicRecognizer();
 
-/** Field placement for editing the label of `ref`: over the node, or centered on the edge label. */
-function labelEditorView(
-  d: Diagram,
-  ref: ElementRef,
-): { ref: ElementRef; rect: Rect; initial: string } | null {
+/** What the label field edits: an element's label, or a new free text at a point. */
+type EditTarget = { kind: 'element'; ref: ElementRef } | { kind: 'new-text'; at: Vec };
+
+interface EditorView {
+  key: string;
+  rect: Rect;
+  initial: string;
+  multiline: boolean;
+  isText: boolean;
+}
+
+const NEW_TEXT_SIZE = { width: 160, height: 28 };
+
+/** Field placement: over the node, around the free text, or centered on the edge label. */
+function labelEditorView(d: Diagram, target: EditTarget): EditorView | null {
+  if (target.kind === 'new-text') {
+    const { width, height } = NEW_TEXT_SIZE;
+    const { x, y } = target.at;
+    return {
+      key: `new:${x},${y}`,
+      rect: { x: x - width / 2, y: y - height / 2, width, height },
+      initial: '',
+      multiline: true,
+      isText: true,
+    };
+  }
+  const { ref } = target;
   const initial = labelOfElement(d, ref);
   if (initial === null) return null;
-  if (ref.type === 'node') return { ref, rect: d.nodes[ref.id]!.bounds, initial };
+  const key = `${ref.type}:${ref.id}`;
+  if (ref.type === 'node')
+    return { key, rect: d.nodes[ref.id]!.bounds, initial, multiline: true, isText: false };
+  if (ref.type === 'text') {
+    const text = d.texts[ref.id]!;
+    const b = freeTextBox(text);
+    const width = Math.max(NEW_TEXT_SIZE.width, b.width + 24);
+    const height = Math.max(NEW_TEXT_SIZE.height, b.height + 10);
+    const c = text.position;
+    return {
+      key,
+      rect: { x: c.x - width / 2, y: c.y - height / 2, width, height },
+      initial,
+      multiline: true,
+      isText: true,
+    };
+  }
   const edge = d.edges[ref.id]!;
   const center = edgeLabelBox(d, edge)?.center ?? edgeLabelCenter(d, edge);
   const width = Math.max(160, (edgeLabelBox(d, edge)?.width ?? 0) + 24);
   const height = 28;
   return {
-    ref,
+    key,
     rect: { x: center.x - width / 2, y: center.y - height / 2, width, height },
     initial,
+    multiline: false,
+    isText: false,
   };
 }
 
-interface Drag {
-  targets: ElementIds;
-  dx: number;
-  dy: number;
-}
+/** The shape library starts open on wide screens and closed on phones. */
+const wideScreen = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(min-width: 700px)').matches;
+
+/** Default cursor of a tool before the pointer hovers anything. */
+const toolCursor = (tool: Tool): string =>
+  tool.kind === 'text' ? 'text' : tool.kind === 'select' ? 'default' : 'crosshair';
 
 interface AppProps {
   /** Injectable so another engine (e.g. an ML model) can replace the heuristic one. */
@@ -121,23 +185,32 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const [editor, setEditor] = useState<EditorState>(() =>
     createEditorState(loadAutosave(browserStorage()) ?? undefined),
   );
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [overNode, setOverNode] = useState(false);
+  const [tools, setTools] = useState<ToolState>(initialToolState);
+  const [libraryOpen, setLibraryOpen] = useState(wideScreen);
+  // The tool gesture in progress (move, resize, marquee, eraser, arrow, placement).
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [cursor, setCursor] = useState('crosshair');
   const [live, setLive] = useState<Vec[] | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
-  // The node or edge whose label is being edited.
-  const [editing, setEditing] = useState<ElementRef | null>(null);
+  // The label (or free text) being edited.
+  const [editing, setEditing] = useState<EditTarget | null>(null);
   // Last touch/pen tap, for double-tap detection.
   const lastTap = useRef<Tap | null>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   // Latest state for pointer callbacks that must read it synchronously.
   const editorRef = useRef(editor);
+  const toolsRef = useRef(tools);
   useLayoutEffect(() => {
     editorRef.current = editor;
+    toolsRef.current = tools;
   });
-  // What the current drag moves; set synchronously so release never misses it.
-  // Null also when Escape cancelled the drag: later moves and the release are ignored.
-  const dragTargetsRef = useRef<ElementIds | null>(null);
+  // The gesture in progress; set synchronously so release never misses it. Null
+  // also when Escape cancelled it: later moves and the release are ignored.
+  const gestureRef = useRef<Gesture | null>(null);
+  // Escape cancelled a library drag that is still held: ignore it until release.
+  const dropCancelled = useRef(false);
   // A pencil stroke is in progress.
   const drawingRef = useRef(false);
   // Save/Open for the keyboard handler (set after render, see below).
@@ -164,6 +237,19 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     [],
   );
 
+  // Panels sit below the toolbar, which wraps to more rows on narrow screens.
+  useLayoutEffect(() => {
+    const app = appRef.current;
+    const bar = app?.querySelector('.sf-toolbar');
+    if (!app || !bar || typeof ResizeObserver === 'undefined') return;
+    const update = () =>
+      app.style.setProperty('--sf-top', `${Math.ceil(bar.getBoundingClientRect().bottom)}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+
   // Dev "record stroke" mode: `?record` in the URL or Alt+R (see record.ts).
   const [recording, setRecording] = useState(() => recordModeFromUrl(window.location.search));
   const [recordKind, setRecordKind] = useState<RecognitionLabel>('rectangle');
@@ -173,23 +259,29 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     confidence: number;
   } | null>(null);
 
-  // Undo/redo are ignored mid-drag: the drag preview belongs to the current present.
+  // Undo/redo are ignored mid-gesture: the preview belongs to the current present.
   const doUndo = useCallback(() => {
-    if (dragTargetsRef.current === null) setEditor((s) => travel(s, undo));
+    if (gestureRef.current === null) setEditor((s) => travel(s, undo));
   }, []);
   const doRedo = useCallback(() => {
-    if (dragTargetsRef.current === null) setEditor((s) => travel(s, redo));
+    if (gestureRef.current === null) setEditor((s) => travel(s, redo));
   }, []);
 
-  const cancelDrag = useCallback(() => {
-    dragTargetsRef.current = null;
-    setDrag(null);
+  const showGesture = useCallback((g: Gesture | null) => {
+    gestureRef.current = g;
+    setGesture(g);
   }, []);
+
+  const cancelGesture = useCallback(() => {
+    if (gestureRef.current?.kind === 'drop') dropCancelled.current = true;
+    showGesture(null);
+    setCursor(toolCursor(toolsRef.current.tool));
+  }, [showGesture]);
 
   /**
    * Lay out `started` with ELK. The result becomes one history entry (undo reverts
    * the whole layout) and the view tweens to it; a result for a diagram that has
-   * changed meanwhile, or that arrives mid-stroke/drag, is dropped. An automatic
+   * changed meanwhile, or that arrives mid-stroke/gesture, is dropped. An automatic
    * layout (`auto`) folds into the entry of the edit that triggered it.
    */
   const runLayout = useCallback(
@@ -205,7 +297,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
             started,
             current,
             result,
-            drawingRef.current || dragTargetsRef.current !== null,
+            drawingRef.current || gestureRef.current !== null,
           );
           if (outcome !== 'apply') return;
           setEditor((s) => applyLayout(s, started, result, auto));
@@ -221,7 +313,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   );
 
   const align = useCallback(() => {
-    if (dragTargetsRef.current !== null) return;
+    if (gestureRef.current !== null) return;
     runLayout(editorRef.current.history.present);
   }, [runLayout]);
 
@@ -245,7 +337,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     const fire = () => {
       const present = editorRef.current.history.present;
       if (!present.settings.autoLayout) return;
-      if (drawingRef.current || dragTargetsRef.current !== null) {
+      if (drawingRef.current || gestureRef.current !== null) {
         autoTimer.current = setTimeout(fire, AUTO_LAYOUT_DELAY_MS);
         return;
       }
@@ -254,6 +346,11 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     };
     autoTimer.current = setTimeout(fire, AUTO_LAYOUT_DELAY_MS);
   };
+
+  const selectTool = useCallback((tool: Tool) => {
+    setTools((s) => chooseTool(s, tool));
+    setCursor(toolCursor(tool));
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -268,11 +365,17 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         if (isFileShortcut(action)) e.preventDefault();
         return;
       }
+      const toolKey = toolForKey(e);
+      if (toolKey) {
+        e.preventDefault();
+        if (gestureRef.current === null && !drawingRef.current) selectTool({ kind: toolKey });
+        return;
+      }
       if (!action) return;
       e.preventDefault();
-      // Mid-drag only Escape acts: it cancels the drag (the node snaps back).
-      if (dragTargetsRef.current !== null) {
-        if (action === 'escape') cancelDrag();
+      // Mid-gesture only Escape acts: it cancels the gesture (nothing changes).
+      if (gestureRef.current !== null) {
+        if (action === 'escape') cancelGesture();
         return;
       }
       switch (action) {
@@ -289,11 +392,22 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
               : applyEdit(s, deleteElements(s.history.present, s.selection)),
           );
           break;
-        case 'escape':
-          setEditor((s) =>
-            isSelectionEmpty(s.selection) ? s : { ...s, selection: emptySelection },
-          );
+        case 'escape': {
+          const step = escapeStep(toolsRef.current, {
+            gestureActive: false,
+            selectionEmpty: isSelectionEmpty(editorRef.current.selection),
+          });
+          if (step === 'leave-shape-tool') {
+            const next = applyEscape(toolsRef.current, step);
+            setTools(next);
+            setCursor(toolCursor(next.tool));
+          }
+          if (step === 'clear-selection')
+            setEditor((s) =>
+              isSelectionEmpty(s.selection) ? s : { ...s, selection: emptySelection },
+            );
           break;
+        }
         case 'align':
           align();
           break;
@@ -307,7 +421,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [doUndo, doRedo, cancelDrag, align]);
+  }, [doUndo, doRedo, cancelGesture, align, selectTool]);
 
   const onStroke = (stroke: Stroke) => {
     const recognition = recognizer.recognize(stroke);
@@ -324,37 +438,118 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     }
   };
 
-  /** Open the label field on the node or edge at `p` (nothing on empty canvas). */
-  const startEditing = (p: Vec) => {
-    if (dragTargetsRef.current !== null) return;
+  /** Open the label field on the element at `p`; with `newText`, a new free text on empty canvas. */
+  const startEditing = (p: Vec, newText = false) => {
+    if (gestureRef.current !== null) return;
     finishTween();
     const ref = labelTargetAt(editorRef.current.history.present, p);
-    if (!ref) return;
+    if (!ref) {
+      if (newText) {
+        setEditor((s) => ({ ...s, selection: emptySelection }));
+        setEditing({ kind: 'new-text', at: p });
+      }
+      return;
+    }
     setEditor((s) => ({ ...s, selection: selectOnly(ref) }));
-    setEditing(ref);
+    setEditing({ kind: 'element', ref });
   };
 
-  const commitLabel = (ref: ElementRef, text: string) => {
+  const commitLabel = (target: EditTarget, text: string) => {
     setEditing(null);
     const before = editorRef.current;
-    const next = applyLabel(before, ref, text);
+    let next: EditorState;
+    if (target.kind === 'new-text') {
+      const value = normalizeLabel(text, true);
+      if (value === '') return;
+      const created = createFreeText(target.at, value);
+      next = applyEdit(before, addFreeText(before.history.present, created));
+      next = { ...next, selection: selectOnly({ type: 'text', id: created.id }) };
+    } else {
+      next = applyLabel(before, target.ref, text);
+    }
     if (next === before) return;
     editorRef.current = next;
-    setEditor((s) => (s === before ? next : applyLabel(s, ref, text)));
-    // Labels change node widths: re-align in Auto mode.
-    if (next.history.present.settings.autoLayout) scheduleAutoLayout();
+    setEditor((s) => (s === before ? next : s));
+    // Labels change node widths: re-align in Auto mode (free text is not laid out).
+    const relayout = target.kind === 'element' && target.ref.type !== 'text';
+    if (relayout && next.history.present.settings.autoLayout) scheduleAutoLayout();
   };
 
   const onDoubleClick = (e: ReactMouseEvent<SVGSVGElement>) => {
+    const kind = toolsRef.current.tool.kind;
+    if (kind !== 'pencil' && kind !== 'select') return;
     const r = e.currentTarget.getBoundingClientRect();
     startEditing({ x: e.clientX - r.left, y: e.clientY - r.top });
   };
 
-  const pressTarget = (p: Vec, time: number) => {
+  const pressTarget = (p: Vec, time: number): PressTarget => {
     // A new press ends a running layout animation, so hit tests match what is shown.
     finishTween();
     const s = editorRef.current;
-    return classifyPress(s.history.present, p, pendingArrowEnds(s.commit, time));
+    return classifyToolPress(
+      s.history.present,
+      toolsRef.current.tool,
+      s.selection,
+      p,
+      pendingArrowEnds(s.commit, time),
+    );
+  };
+
+  /**
+   * Commit a finished gesture as one history entry. A new node or edge re-aligns
+   * in Auto mode; a placed shape hands over to Select unless Shift is held.
+   */
+  const finishGesture = (g: Gesture, shift: boolean) => {
+    const before = editorRef.current;
+    const r = gestureResult(before.history.present, g);
+    let next = r.created ? applyAutoEdit(before, r.diagram) : applyEdit(before, r.diagram);
+    if (r.selection) next = { ...next, selection: r.selection };
+    if (next !== before) {
+      editorRef.current = next;
+      setEditor((s) => (s === before ? next : s));
+    }
+    if (r.created && next.history.present.settings.autoLayout) scheduleAutoLayout();
+    if (g.kind === 'place') {
+      const tools2 = afterPlace(toolsRef.current, shift);
+      setTools(tools2);
+      setCursor(toolCursor(tools2.tool));
+    }
+  };
+
+  /** Selection click and double-tap (Pencil and Select). */
+  const clickSelect = (p: Vec, shift: boolean, pointerType: string, time: number) => {
+    setEditor((s) => ({
+      ...s,
+      selection: selectionAfterClick(s.selection, hitTest(s.history.present, p), shift),
+    }));
+    // Mouse double-clicks arrive as `dblclick`; touch and pen use a double-tap.
+    if (pointerType === 'mouse') return;
+    const tap = { p, time };
+    if (isDoubleTap(lastTap.current, tap)) {
+      lastTap.current = null;
+      startEditing(p);
+    } else lastTap.current = tap;
+  };
+
+  /** `g` updated with the pointer at `p` (offset from the press point `start`). */
+  const advance = (g: Gesture, start: Vec, p: Vec, shift: boolean): Gesture => {
+    const dx = p.x - start.x;
+    const dy = p.y - start.y;
+    switch (g.kind) {
+      case 'move':
+        return { ...g, dx, dy };
+      case 'resize':
+        return { ...g, dx, dy, keepAspect: shift };
+      case 'marquee':
+      case 'place':
+        return { ...g, end: p };
+      case 'erase':
+        return { ...g, path: [...g.path, p] };
+      case 'arrow':
+        return { ...g, to: p, directed: !shift };
+      case 'drop':
+        return g;
+    }
   };
 
   const handlers = useCanvasGestures({
@@ -364,41 +559,126 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
       setLive(points);
     },
     onStroke,
-    onClick: (p, shift, info) => {
-      setEditor((s) => ({
-        ...s,
-        selection: selectionAfterClick(s.selection, hitTest(s.history.present, p), shift),
-      }));
-      // Mouse double-clicks arrive as `dblclick`; touch and pen use a double-tap.
-      if (info.pointerType === 'mouse') return;
-      const tap = { p, time: info.time };
-      if (isDoubleTap(lastTap.current, tap)) {
-        lastTap.current = null;
-        startEditing(p);
-      } else lastTap.current = tap;
+    onClick: (p, shift, info, target) => {
+      switch (target.kind) {
+        case 'draw':
+        case 'drag':
+        case 'move':
+        case 'marquee':
+          clickSelect(p, shift, info.pointerType, info.time);
+          break;
+        case 'erase':
+          finishGesture({ kind: 'erase', path: [p] }, shift);
+          break;
+        case 'place':
+          finishGesture({ kind: 'place', shape: target.shape, start: p, end: p }, shift);
+          break;
+        case 'text':
+          startEditing(p, true);
+          break;
+        default:
+          break;
+      }
     },
-    onDragStart: (nodeId) => {
+    onDragStart: (target, start, shift) => {
       const s = editorRef.current;
-      const targets = dragTargets(s.selection, nodeId);
-      if (targets !== s.selection)
-        setEditor((e) => ({ ...e, selection: selectOnly({ type: 'node', id: nodeId }) }));
-      dragTargetsRef.current = targets;
-      setDrag({ targets, dx: 0, dy: 0 });
+      const select = (sel: ElementIds) => {
+        if (sel !== s.selection) setEditor((e) => ({ ...e, selection: sel }));
+      };
+      switch (target.kind) {
+        case 'drag': {
+          const targets = dragTargets(s.selection, target.nodeId);
+          if (targets !== s.selection) select(selectOnly({ type: 'node', id: target.nodeId }));
+          showGesture({ kind: 'move', targets, dx: 0, dy: 0 });
+          setCursor('grabbing');
+          break;
+        }
+        case 'move': {
+          const targets = moveSelection(s.selection, target.hit, shift);
+          select(targets);
+          showGesture({ kind: 'move', targets, dx: 0, dy: 0 });
+          setCursor('grabbing');
+          break;
+        }
+        case 'resize':
+          showGesture({
+            kind: 'resize',
+            nodeId: target.nodeId,
+            handle: target.handle,
+            dx: 0,
+            dy: 0,
+            keepAspect: shift,
+          });
+          break;
+        case 'marquee':
+          showGesture({ kind: 'marquee', base: s.selection, start, end: start, shift });
+          break;
+        case 'erase':
+          showGesture({ kind: 'erase', path: [start] });
+          break;
+        case 'arrow':
+          showGesture({ kind: 'arrow', from: start, to: start, directed: !shift });
+          break;
+        case 'place':
+          showGesture({ kind: 'place', shape: target.shape, start, end: start });
+          break;
+        default:
+          break;
+      }
     },
-    onDragMove: (dx, dy) => {
-      if (dragTargetsRef.current !== null) setDrag((d) => (d ? { ...d, dx, dy } : d));
+    onDragMove: (_target, start, p, shift) => {
+      const g = gestureRef.current;
+      if (g && g.kind !== 'drop') showGesture(advance(g, start, p, shift));
     },
-    // The whole drag is one history entry, pushed on release.
-    onDragEnd: (dx, dy) => {
-      const targets = dragTargetsRef.current;
-      dragTargetsRef.current = null;
-      setDrag(null);
-      if (targets) setEditor((s) => applyEdit(s, moveElements(s.history.present, targets, dx, dy)));
+    // The whole gesture is one history entry, pushed on release.
+    onDragEnd: (target, start, p, shift) => {
+      const g = gestureRef.current;
+      if (!g || g.kind === 'drop') return; // cancelled by Escape
+      showGesture(null);
+      setCursor(cursorFor(target));
+      finishGesture(advance(g, start, p, shift), shift);
     },
-    onDragCancel: cancelDrag,
-    onHover: (p) =>
-      setOverNode(classifyPress(editorRef.current.history.present, p).kind === 'drag'),
+    onDragCancel: cancelGesture,
+    onHover: (p) => {
+      const s = editorRef.current;
+      const target = classifyToolPress(s.history.present, toolsRef.current.tool, s.selection, p);
+      setCursor(cursorFor(target));
+    },
   });
+
+  // --- Shape library drag ----------------------------------------------------------
+
+  /** Canvas point under client (x, y), or null when a panel (or nothing) is there. */
+  const canvasPointAt = (x: number, y: number): Vec | null => {
+    const svg = svgRef.current;
+    const el =
+      typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null;
+    if (!svg || !el || !svg.contains(el)) return null;
+    const r = svg.getBoundingClientRect();
+    return { x: x - r.left, y: y - r.top };
+  };
+
+  const onDragShape = (shape: ShapeKind, x: number, y: number) => {
+    if (dropCancelled.current || drawingRef.current) return;
+    const g = gestureRef.current;
+    if (g && g.kind !== 'drop') return;
+    if (!g) finishTween();
+    showGesture({ kind: 'drop', shape, center: canvasPointAt(x, y) });
+  };
+
+  const onDropShape = (shape: ShapeKind, x: number, y: number) => {
+    const g = gestureRef.current;
+    const cancelled = dropCancelled.current;
+    dropCancelled.current = false;
+    if (cancelled || g?.kind !== 'drop') return;
+    showGesture(null);
+    finishGesture({ kind: 'drop', shape, center: canvasPointAt(x, y) }, false);
+  };
+
+  const onCancelDrag = () => {
+    dropCancelled.current = false;
+    if (gestureRef.current?.kind === 'drop') showGesture(null);
+  };
 
   const removeGhost = useCallback((id: string) => {
     setGhosts((g) => g.filter((x) => x.id !== id));
@@ -488,23 +768,33 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   };
 
   const present = editor.history.present;
-  // During a drag the moved diagram is a preview only; history is untouched until release.
+  // During a gesture the result is a preview only; history is untouched until release.
   // After a layout the view tweens from the old diagram to `present`.
   const shown = useMemo(
-    () =>
-      drag
-        ? moveElements(present, drag.targets, drag.dx, drag.dy)
-        : animatedFrame(present, tween, now),
-    [present, drag, tween, now],
+    () => (gesture ? gestureView(present, gesture) : animatedFrame(present, tween, now)),
+    [present, gesture, tween, now],
   );
+  const selection = useMemo(
+    () => gestureSelection(present, gesture, editor.selection),
+    [present, gesture, editor.selection],
+  );
+  const summary = useMemo(() => styleSummary(present, selection), [present, selection]);
+
+  /** One colour change of the selection = one history entry. */
+  const changeStyle = (prop: StyleProp, color: string | null) => {
+    setEditor((s) => applyEdit(s, setStyle(s.history.present, s.selection, { [prop]: color })));
+  };
 
   const editingView = editing ? labelEditorView(shown, editing) : null;
+  const handlesFor =
+    tools.tool.kind === 'select' && (!gesture || gesture.kind === 'resize')
+      ? resizableNode(shown, selection)
+      : null;
 
   const recordedForKind = recorded[recordKind] ?? [];
-  const canvasClass = `sf-canvas${drag ? ' sf-dragging' : overNode ? ' sf-over-node' : ''}`;
 
   return (
-    <div className="sf-app">
+    <div className="sf-app" ref={appRef}>
       <Toolbar
         onUndo={doUndo}
         onRedo={doRedo}
@@ -536,7 +826,9 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         onThemeModeChange={theme.setMode}
       />
       <svg
-        className={canvasClass}
+        ref={svgRef}
+        className="sf-canvas"
+        style={{ cursor }}
         role="img"
         aria-label={t('canvasLabel')}
         {...handlers}
@@ -549,10 +841,27 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         <DotGrid />
         <DiagramDefs />
         <DiagramView diagram={shown} />
-        <SelectionOverlay diagram={shown} selection={editor.selection} />
+        <SelectionOverlay diagram={shown} selection={selection} handlesFor={handlesFor} />
+        <ToolOverlay
+          marquee={gesture?.kind === 'marquee' ? rectFrom(gesture.start, gesture.end) : null}
+          eraser={gesture?.kind === 'erase' ? gesture.path : null}
+          ghost={gestureGhost(gesture)}
+        />
         <Ghosts ghosts={ghosts} onDone={removeGhost} />
         <LiveStroke points={live} />
       </svg>
+      <ToolPanel
+        tool={tools.tool}
+        onTool={selectTool}
+        libraryOpen={libraryOpen}
+        onToggleLibrary={() => setLibraryOpen((o) => !o)}
+        onDragShape={onDragShape}
+        onDropShape={onDropShape}
+        onCancelDrag={onCancelDrag}
+      />
+      {!isSelectionEmpty(selection) && !gesture && (
+        <StylePanel summary={summary} onChange={changeStyle} />
+      )}
       <div
         className={`sf-empty-hint${isDiagramEmpty(present) && !live ? '' : ' sf-hidden'}`}
         aria-hidden="true"
@@ -560,13 +869,14 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         <p>{t('emptyHint')}</p>
         <p className="sf-empty-hint-more">{t('emptyHintMore')}</p>
       </div>
-      {editingView && (
+      {editing && editingView && (
         <LabelEditor
-          key={`${editingView.ref.type}:${editingView.ref.id}`}
+          key={editingView.key}
           rect={editingView.rect}
           initial={editingView.initial}
-          multiline={editingView.ref.type === 'node'}
-          onCommit={(text) => commitLabel(editingView.ref, text)}
+          multiline={editingView.multiline}
+          placeholder={editingView.isText ? t('textPlaceholder') : undefined}
+          onCommit={(text) => commitLabel(editing, text)}
           onCancel={() => setEditing(null)}
         />
       )}

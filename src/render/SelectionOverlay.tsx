@@ -3,9 +3,7 @@ import type { ElementIds } from '../model/selection.ts';
 import type { Diagram } from '../model/types.ts';
 import { edgePolyline } from './edgeGeometry.ts';
 import { smoothPath } from './paths.ts';
-
-/** Gap (px) between a selected node and its selection frame. */
-const FRAME_GAP = 6;
+import { FRAME_GAP, HANDLE_SIZE, handleCenters } from './selectionGeometry.ts';
 
 const polylinePath = (pts: readonly { x: number; y: number }[]) =>
   pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
@@ -14,10 +12,14 @@ const polylinePath = (pts: readonly { x: number; y: number }[]) =>
 export function SelectionOverlay({
   diagram,
   selection,
+  handlesFor = null,
 }: {
   diagram: Diagram;
   selection: ElementIds;
+  /** Node whose eight resize handles are shown (Select tool, one node selected). */
+  handlesFor?: string | null;
 }) {
+  const resizable = handlesFor !== null ? diagram.nodes[handlesFor] : undefined;
   return (
     <g className="sf-selection" pointerEvents="none">
       {selection.edgeIds.map((id) => {
@@ -62,6 +64,18 @@ export function SelectionOverlay({
           />
         );
       })}
+      {resizable &&
+        handleCenters(resizable.bounds).map(({ handle, at }) => (
+          <rect
+            key={handle}
+            className="sf-handle"
+            x={at.x - HANDLE_SIZE / 2}
+            y={at.y - HANDLE_SIZE / 2}
+            width={HANDLE_SIZE}
+            height={HANDLE_SIZE}
+            rx={2}
+          />
+        ))}
     </g>
   );
 }

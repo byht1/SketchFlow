@@ -7,8 +7,10 @@ export interface LabelEditorProps {
   /** Where to show the field, in canvas (= container) pixels. */
   rect: Rect;
   initial: string;
-  /** Node labels may have several lines (Shift+Enter); edge labels have one. */
+  /** Node labels and free text may have several lines (Shift+Enter); edge labels have one. */
   multiline: boolean;
+  /** Placeholder text; defaults to the label placeholder. */
+  placeholder?: string;
   onCommit: (text: string) => void;
   onCancel: () => void;
 }
@@ -18,7 +20,14 @@ export interface LabelEditorProps {
  * line (nodes only), Escape cancels, leaving the field commits. Exactly one of
  * onCommit / onCancel is called.
  */
-export function LabelEditor({ rect, initial, multiline, onCommit, onCancel }: LabelEditorProps) {
+export function LabelEditor({
+  rect,
+  initial,
+  multiline,
+  placeholder,
+  onCommit,
+  onCancel,
+}: LabelEditorProps) {
   const t = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);
@@ -62,7 +71,7 @@ export function LabelEditor({ rect, initial, multiline, onCommit, onCancel }: La
       }}
       defaultValue={initial}
       aria-label={t('labelEditor')}
-      placeholder={t('labelPlaceholder')}
+      placeholder={placeholder ?? t('labelPlaceholder')}
       spellCheck={false}
       rows={1}
       onKeyDown={onKeyDown}

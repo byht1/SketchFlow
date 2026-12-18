@@ -6,20 +6,21 @@ import type { Stroke, StrokePoint } from '../input/types.ts';
 import { usePointerStrokes } from '../input/usePointerStrokes.ts';
 import type { PointerStrokeHandlers } from '../input/usePointerStrokes.ts';
 import { exceedsDragThreshold, isClickStroke } from './gesture.ts';
-import type { PressTarget } from './gesture.ts';
+import type { PressTarget } from './toolGestures.ts';
 
 export interface CanvasGestureCallbacks {
-  /** Decides what a primary press starts (see gesture.ts for the rule). */
+  /** Decides what a primary press starts (see gesture.ts and toolGestures.ts). */
   classifyPress: (p: Vec, time: number) => PressTarget;
   onStrokeChange: (points: StrokePoint[] | null) => void;
-  /** A finished stroke that moved; tiny strokes are reported as clicks instead. */
+  /** A finished pencil stroke that moved; tiny strokes are reported as clicks instead. */
   onStroke: (stroke: Stroke) => void;
   /** A press released without moving. `pointerType` and `time` allow double-tap detection. */
-  onClick: (p: Vec, shift: boolean, info: ClickInfo) => void;
-  onDragStart: (nodeId: string) => void;
-  /** Offset from the press point; a preview only. */
-  onDragMove: (dx: number, dy: number) => void;
-  onDragEnd: (dx: number, dy: number) => void;
+  onClick: (p: Vec, shift: boolean, info: ClickInfo, target: PressTarget) => void;
+  /** The pointer moved past DRAG_THRESHOLD: a drag of `target` starts at `start`. */
+  onDragStart: (target: PressTarget, start: Vec, shift: boolean) => void;
+  /** The pointer is at `p`; `shift` is the current Shift state. A preview only. */
+  onDragMove: (target: PressTarget, start: Vec, p: Vec, shift: boolean) => void;
+  onDragEnd: (target: PressTarget, start: Vec, p: Vec, shift: boolean) => void;
   onDragCancel: () => void;
   /** Pointer moved with no button pressed (for the cursor). */
   onHover: (p: Vec) => void;
@@ -35,7 +36,7 @@ interface Press {
   pointerId: number;
   origin: { left: number; top: number };
   start: Vec;
-  nodeId: string;
+  target: PressTarget;
   dragging: boolean;
 }
 
@@ -45,8 +46,10 @@ const originOf = (el: Element) => {
 };
 
 /**
- * Pointer gestures on the canvas: a press either grabs a node (drag or click) or
- * starts a pencil stroke (stroke or click). Right and middle buttons do nothing.
+ * Pointer gestures on the canvas. A `draw` press starts a pencil stroke (stroke
+ * or click); any other press is a click, or a drag once it moves past
+ * DRAG_THRESHOLD (move, resize, marquee, eraser, arrow, shape placement). Right
+ * and middle buttons do nothing.
  */
 export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStrokeHandlers {
   const cb = useRef(callbacks);
@@ -68,7 +71,9 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
     onStrokeEnd: (stroke) => {
       const first = stroke.points[0];
       if (first && isClickStroke(stroke.points))
-        cb.current.onClick({ x: first.x, y: first.y }, shift.current, lastDown.current);
+        cb.current.onClick({ x: first.x, y: first.y }, shift.current, lastDown.current, {
+          kind: 'draw',
+        });
       else cb.current.onStroke(stroke);
     },
   });
@@ -87,13 +92,7 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
       }
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
-      press.current = {
-        pointerId: e.pointerId,
-        origin,
-        start: { x, y },
-        nodeId: target.nodeId,
-        dragging: false,
-      };
+      press.current = { pointerId: e.pointerId, origin, start: { x, y }, target, dragging: false };
     },
     [strokeDown],
   );
@@ -104,11 +103,12 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
       if (pr) {
         if (e.pointerId !== pr.pointerId) return;
         const p = toCanvasPoint(e, pr.origin, e.timeStamp);
+        const at = { x: p.x, y: p.y };
         if (!pr.dragging && exceedsDragThreshold(pr.start, p)) {
           pr.dragging = true;
-          cb.current.onDragStart(pr.nodeId);
+          cb.current.onDragStart(pr.target, pr.start, e.shiftKey);
         }
-        if (pr.dragging) cb.current.onDragMove(p.x - pr.start.x, p.y - pr.start.y);
+        if (pr.dragging) cb.current.onDragMove(pr.target, pr.start, at, e.shiftKey);
         return;
       }
       if (e.buttons === 0) {
@@ -131,9 +131,9 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
       press.current = null;
       if (pr.dragging) {
         const p = toCanvasPoint(e, pr.origin, e.timeStamp);
-        cb.current.onDragEnd(p.x - pr.start.x, p.y - pr.start.y);
+        cb.current.onDragEnd(pr.target, pr.start, { x: p.x, y: p.y }, e.shiftKey);
       } else {
-        cb.current.onClick(pr.start, shift.current, lastDown.current);
+        cb.current.onClick(pr.start, e.shiftKey || shift.current, lastDown.current, pr.target);
       }
     },
     [strokeUp],

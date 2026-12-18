@@ -32,7 +32,8 @@ export const CORE_RATIO = 0.6;
 /** Click tolerance (px) around outlines, edges and free strokes. */
 export const HIT_TOLERANCE = 8;
 
-export type PressTarget = { kind: 'drag'; nodeId: string } | { kind: 'draw' };
+/** What a pencil press starts (a subset of the tools' PressTarget). */
+export type PencilPress = { kind: 'drag'; nodeId: string } | { kind: 'draw' };
 
 /** Nodes from top to bottom (render order is insertion order, last on top). */
 const nodesTopFirst = (d: Diagram): DiagramNode[] => Object.values(d.nodes).reverse();
@@ -41,7 +42,7 @@ const nodesTopFirst = (d: Diagram): DiagramNode[] => Object.values(d.nodes).reve
  * Decide what a primary press at `p` starts. `drawNear` are points (pending
  * two-stroke-arrow line ends) around which the press always draws.
  */
-export function classifyPress(d: Diagram, p: Vec, drawNear: readonly Vec[] = []): PressTarget {
+export function classifyPress(d: Diagram, p: Vec, drawNear: readonly Vec[] = []): PencilPress {
   if (drawNear.some((q) => distance(p, q) <= COMBINE_DISTANCE)) return { kind: 'draw' };
   const node = nodesTopFirst(d).find((n) => containsPoint(n, p, CORE_RATIO));
   return node ? { kind: 'drag', nodeId: node.id } : { kind: 'draw' };

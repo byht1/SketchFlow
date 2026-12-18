@@ -224,3 +224,31 @@ export function placedBounds(shape: ShapeKind, start: Vec, end?: Vec): Rect {
     height: Math.max(MIN_NODE_SIZE, r.height),
   };
 }
+
+const RESIZE_CURSORS: Record<ResizeHandle, string> = {
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+};
+
+/** The CSS cursor for a press target (what a press at the hovered point would start). */
+export function cursorFor(target: PressTarget): string {
+  switch (target.kind) {
+    case 'drag':
+    case 'move':
+      return 'move';
+    case 'resize':
+      return RESIZE_CURSORS[target.handle];
+    case 'marquee':
+      return 'default';
+    case 'text':
+      return 'text';
+    default:
+      return 'crosshair';
+  }
+}

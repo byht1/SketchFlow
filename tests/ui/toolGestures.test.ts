@@ -7,6 +7,7 @@ import { FRAME_GAP } from '../../src/render/selectionGeometry';
 import {
   arrowEdge,
   classifyToolPress,
+  cursorFor,
   elementsAlongPath,
   elementsInRect,
   handleAt,
@@ -218,5 +219,18 @@ describe('placedBounds', () => {
       width: MIN_NODE_SIZE,
       height: 50,
     });
+  });
+});
+
+describe('cursorFor', () => {
+  it('reflects what a press would start', () => {
+    expect(cursorFor({ kind: 'draw' })).toBe('crosshair');
+    expect(cursorFor({ kind: 'drag', nodeId: 'a' })).toBe('move');
+    expect(cursorFor({ kind: 'move', hit: { type: 'edge', id: 'e' } })).toBe('move');
+    expect(cursorFor({ kind: 'resize', nodeId: 'a', handle: 'ne' })).toBe('nesw-resize');
+    expect(cursorFor({ kind: 'resize', nodeId: 'a', handle: 'e' })).toBe('ew-resize');
+    expect(cursorFor({ kind: 'marquee' })).toBe('default');
+    expect(cursorFor({ kind: 'text' })).toBe('text');
+    expect(cursorFor({ kind: 'erase' })).toBe('crosshair');
   });
 });

@@ -29,6 +29,12 @@
   --sf-shadow: rgba(15, 23, 42, 0.06);
   --sf-shadow-menu: rgba(15, 23, 42, 0.12);
   --sf-focus-glow: rgba(37, 99, 235, 0.15);
+  /* Select tool frame and the outline of a shape about to be placed. */
+  --sf-marquee-fill: rgba(37, 99, 235, 0.08);
+  /* Eraser trail on the canvas. */
+  --sf-eraser: #c2410c;
+  /* Thin border that keeps pale colour swatches visible. */
+  --sf-swatch-border: rgba(15, 23, 42, 0.22);
   font-family:
     system-ui,
     -apple-system,
@@ -62,4 +68,7 @@
   --sf-shadow: rgba(0, 0, 0, 0.35);
   --sf-shadow-menu: rgba(0, 0, 0, 0.5);
   --sf-focus-glow: rgba(96, 165, 250, 0.25);
+  --sf-marquee-fill: rgba(96, 165, 250, 0.12);
+  --sf-eraser: #fb923c;
+  --sf-swatch-border: rgba(255, 255, 255, 0.28);
 }
