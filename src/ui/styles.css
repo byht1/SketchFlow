@@ -136,9 +136,12 @@ body,
   position: absolute;
   top: 12px;
   left: 12px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
   padding: 6px 8px 6px 14px;
   background: var(--sf-panel);
   border: 1px solid var(--sf-border);
@@ -309,4 +312,85 @@ button.sf-toggle-on:hover:not(:disabled) {
 .sf-label-editor-edge {
   font-size: 13px;
   white-space: nowrap;
+}
+
+.sf-info {
+  color: var(--sf-ok);
+  font-size: 13px;
+}
+
+.sf-error,
+.sf-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+button.sf-dismiss {
+  border: none;
+  background: transparent;
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 1;
+  color: inherit;
+}
+
+.sf-menu {
+  position: relative;
+}
+
+.sf-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--sf-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+}
+
+.sf-menu-list button {
+  border: none;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sf-empty-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 24px;
+  text-align: center;
+  color: var(--sf-ink-soft);
+  font-size: 20px;
+  pointer-events: none;
+  opacity: 0.8;
+  transition: opacity 300ms ease-out;
+}
+
+.sf-empty-hint p {
+  margin: 0;
+}
+
+.sf-empty-hint .sf-empty-hint-more {
+  font-size: 14px;
+}
+
+.sf-empty-hint.sf-hidden {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-empty-hint {
+    transition: none;
+  }
 }

@@ -1,6 +1,6 @@
 /** Pure keyboard shortcut mapping for the editor. */
 
-export type ShortcutAction = 'undo' | 'redo' | 'delete' | 'escape' | 'align';
+export type ShortcutAction = 'undo' | 'redo' | 'delete' | 'escape' | 'align' | 'save' | 'open';
 
 export interface KeyLike {
   key: string;
@@ -20,6 +20,9 @@ export function shortcutFor(e: KeyLike): ShortcutAction | null {
   const isY = letter === 'y' || e.code === 'KeyY';
   if (mod && isZ) return e.shiftKey ? 'redo' : 'undo';
   if (mod && isY && !e.shiftKey) return 'redo';
+  // Ctrl+S / Ctrl+O; `code` keeps them working on the Ukrainian layout (Ctrl+І / Ctrl+Щ).
+  if (mod && !e.shiftKey && (letter === 's' || e.code === 'KeyS')) return 'save';
+  if (mod && !e.shiftKey && (letter === 'o' || e.code === 'KeyO')) return 'open';
   if (mod) return null;
   // Shift+A = Align. `code` keeps it working on the Ukrainian layout (Shift+Ф).
   if (e.shiftKey && (letter === 'a' || e.code === 'KeyA')) return 'align';
@@ -27,6 +30,9 @@ export function shortcutFor(e: KeyLike): ShortcutAction | null {
   if (e.key === 'Escape') return 'escape';
   return null;
 }
+
+/** Shortcuts that also act (or at least block the browser default) while typing. */
+export const isFileShortcut = (a: ShortcutAction | null): boolean => a === 'save' || a === 'open';
 
 /** Shortcuts must not fire while the user types in a field. */
 export function isEditableTarget(

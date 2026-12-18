@@ -14,6 +14,11 @@ import {
 } from '../model/selection.ts';
 import type { ElementIds, ElementRef } from '../model/selection.ts';
 import type { Diagram } from '../model/types.ts';
+import { deserialize, FILE_EXTENSION, serialize } from '../export/json.ts';
+import { toDrawio } from '../export/drawio.ts';
+import { toMermaid } from '../export/mermaid.ts';
+import { toPng } from '../export/png.ts';
+import { toSvg } from '../export/svg.ts';
 import { layoutDiagram } from '../layout/index.ts';
 import { HeuristicRecognizer } from '../recognition/heuristic.ts';
 import { labelOf } from '../recognition/label.ts';
@@ -31,6 +36,7 @@ import {
   applyLayout,
   applyStroke,
   createEditorState,
+  replaceDiagram,
   travel,
 } from './editorState.ts';
 import type { EditorState } from './editorState.ts';
@@ -48,11 +54,24 @@ import { AUTO_LAYOUT_DELAY_MS, hasNodes, layoutOutcome } from './layoutRun.ts';
 import { LabelEditor } from './LabelEditor.tsx';
 import { RecordPanel } from './RecordPanel.tsx';
 import { buildFixture, downloadFixture, isRecordShortcut, recordModeFromUrl } from './record.ts';
-import { isEditableTarget, shortcutFor } from './shortcuts.ts';
+import { isEditableTarget, isFileShortcut, shortcutFor } from './shortcuts.ts';
 import { Toolbar } from './Toolbar.tsx';
+import type { ExportKind, Notice } from './Toolbar.tsx';
 import { useCanvasGestures } from './useCanvasGestures.ts';
+import {
+  browserStorage,
+  createAutosaver,
+  downloadBlob,
+  downloadText,
+  fileName,
+  loadAutosave,
+  pickFile,
+  readFileText,
+} from '../storage/index.ts';
 
 const defaultRecognizer: Recognizer = new HeuristicRecognizer();
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Field placement for editing the label of `ref`: over the node, or centered on the edge label. */
 function labelEditorView(
@@ -81,7 +100,10 @@ interface Drag {
 
 /** The recognizer is injectable so another engine (e.g. an ML model) can replace it. */
 export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognizer }) {
-  const [editor, setEditor] = useState<EditorState>(() => createEditorState());
+  // Restore the autosaved diagram (a corrupted one is ignored: start empty).
+  const [editor, setEditor] = useState<EditorState>(() =>
+    createEditorState(loadAutosave(browserStorage()) ?? undefined),
+  );
   const [drag, setDrag] = useState<Drag | null>(null);
   const [overNode, setOverNode] = useState(false);
   const [live, setLive] = useState<Vec[] | null>(null);
@@ -101,11 +123,22 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
   const dragTargetsRef = useRef<ElementIds | null>(null);
   // A pencil stroke is in progress.
   const drawingRef = useRef(false);
+  // Save/Open for the keyboard handler (set after render, see below).
+  const fileActions = useRef<{ save: () => void; open: () => Promise<void> }>({
+    save: () => {},
+    open: async () => {},
+  });
 
   const { tween, now, start: startTween, finish: finishTween } = useDiagramTween();
-  // Number of layouts in flight (busy state) and the last layout error.
+  // Number of layouts in flight (busy state).
   const [layoutsRunning, setLayoutsRunning] = useState(0);
-  const [layoutError, setLayoutError] = useState<string | null>(null);
+  // The latest error or confirmation shown in the toolbar.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  useEffect(() => {
+    if (notice?.kind !== 'info') return;
+    const timer = setTimeout(() => setNotice((n) => (n === notice ? null : n)), 3000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -146,7 +179,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
     (started: Diagram, auto = false) => {
       if (!hasNodes(started)) return;
       finishTween();
-      setLayoutError(null);
+      setNotice((n) => (n?.text === t('layoutError') ? null : n));
       setLayoutsRunning((n) => n + 1);
       layoutDiagram(started)
         .then((result) => {
@@ -163,7 +196,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         })
         .catch((err: unknown) => {
           console.error('Layout failed', err);
-          setLayoutError(err instanceof Error ? err.message : String(err));
+          setNotice({ kind: 'error', text: t('layoutError'), detail: errorText(err) });
         })
         .finally(() => setLayoutsRunning((n) => n - 1));
     },
@@ -212,8 +245,12 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         setRecording((r) => !r);
         return;
       }
-      if (isEditableTarget(e.target instanceof HTMLElement ? e.target : null)) return;
       const action = shortcutFor(e);
+      if (isEditableTarget(e.target instanceof HTMLElement ? e.target : null)) {
+        // While typing only the browser's own Save/Open dialogs are blocked.
+        if (isFileShortcut(action)) e.preventDefault();
+        return;
+      }
       if (!action) return;
       e.preventDefault();
       // Mid-drag only Escape acts: it cancels the drag (the node snaps back).
@@ -242,6 +279,12 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
           break;
         case 'align':
           align();
+          break;
+        case 'save':
+          fileActions.current.save();
+          break;
+        case 'open':
+          void fileActions.current.open();
           break;
       }
     };
@@ -344,6 +387,81 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
     setGhosts((g) => g.filter((x) => x.id !== id));
   }, []);
 
+  // --- Files, export, autosave ---------------------------------------------------
+
+  const [autosaver] = useState(() => createAutosaver(browserStorage()));
+  useEffect(() => autosaver.schedule(editor.history.present), [autosaver, editor.history.present]);
+  useEffect(() => {
+    const saver = autosaver;
+    const flush = () => saver.flush();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flush();
+    };
+  }, [autosaver]);
+
+  const save = () => {
+    const d = editorRef.current.history.present;
+    downloadText(serialize(d), fileName(FILE_EXTENSION), 'application/json');
+  };
+
+  const open = async () => {
+    try {
+      const file = await pickFile('.json,application/json');
+      if (!file) return;
+      const loaded = deserialize(await readFileText(file));
+      finishTween();
+      setEditing(null);
+      setGhosts([]);
+      setEditor((s) => replaceDiagram(s, loaded));
+      setNotice(null);
+    } catch (err) {
+      console.warn('Open failed', err);
+      setNotice({ kind: 'error', text: t('openError'), detail: errorText(err) });
+    }
+  };
+
+  useLayoutEffect(() => {
+    fileActions.current = { save, open };
+  });
+
+  const exportAs = async (kind: ExportKind) => {
+    const d = editorRef.current.history.present;
+    try {
+      switch (kind) {
+        case 'svg':
+          downloadText(toSvg(d), fileName('.svg'), 'image/svg+xml');
+          break;
+        case 'png':
+          downloadBlob(await toPng(d), fileName('.png'));
+          break;
+        case 'drawio':
+          downloadText(toDrawio(d), fileName('.drawio'), 'application/vnd.jgraph.mxfile');
+          break;
+        case 'mermaid':
+          downloadText(toMermaid(d), fileName('.mmd'), 'text/plain');
+          break;
+        case 'copyMermaid':
+          try {
+            await navigator.clipboard.writeText(toMermaid(d));
+            setNotice({ kind: 'info', text: t('copied') });
+          } catch (err) {
+            setNotice({ kind: 'error', text: t('copyFailed'), detail: errorText(err) });
+          }
+          break;
+      }
+    } catch (err) {
+      console.error('Export failed', err);
+      setNotice({ kind: 'error', text: t('exportError'), detail: errorText(err) });
+    }
+  };
+
   const clear = () => {
     setEditor((s) => ({
       ...applyEdit(s, clearDiagram(s.history.present)),
@@ -391,7 +509,12 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         onToggleAutoLayout={() =>
           changeSettings({ autoLayout: !present.settings.autoLayout }, !present.settings.autoLayout)
         }
-        layoutError={layoutError}
+        onOpen={() => void open()}
+        onSave={save}
+        onExport={(kind) => void exportAs(kind)}
+        canExport={!isDiagramEmpty(present)}
+        notice={notice}
+        onDismissNotice={() => setNotice(null)}
       />
       <svg
         className={canvasClass}
@@ -411,6 +534,13 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         <Ghosts ghosts={ghosts} onDone={removeGhost} />
         <LiveStroke points={live} />
       </svg>
+      <div
+        className={`sf-empty-hint${isDiagramEmpty(present) && !live ? '' : ' sf-hidden'}`}
+        aria-hidden="true"
+      >
+        <p>{t('emptyHint')}</p>
+        <p className="sf-empty-hint-more">{t('emptyHintMore')}</p>
+      </div>
       {editingView && (
         <LabelEditor
           key={`${editingView.ref.type}:${editingView.ref.id}`}

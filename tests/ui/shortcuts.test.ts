@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isEditableTarget, shortcutFor } from '../../src/ui/shortcuts';
+import { isEditableTarget, isFileShortcut, shortcutFor } from '../../src/ui/shortcuts';
 
 const key = (
   k: string,
@@ -60,5 +60,28 @@ describe('isEditableTarget', () => {
     expect(isEditableTarget({ tagName: 'svg' })).toBe(false);
     expect(isEditableTarget({ tagName: 'BUTTON' })).toBe(false);
     expect(isEditableTarget(null)).toBe(false);
+  });
+});
+
+describe('file shortcuts', () => {
+  it('maps Ctrl+S and Ctrl+O, also on the Ukrainian layout', () => {
+    expect(shortcutFor(key('s', { ctrl: true }))).toBe('save');
+    expect(shortcutFor(key('s', { meta: true }))).toBe('save');
+    expect(shortcutFor(key('і', { ctrl: true }, 'KeyS'))).toBe('save');
+    expect(shortcutFor(key('o', { ctrl: true }))).toBe('open');
+    expect(shortcutFor(key('щ', { ctrl: true }, 'KeyO'))).toBe('open');
+  });
+
+  it('ignores plain S/O and Ctrl+Shift+S', () => {
+    expect(shortcutFor(key('s'))).toBeNull();
+    expect(shortcutFor(key('o'))).toBeNull();
+    expect(shortcutFor(key('S', { ctrl: true, shift: true }))).toBeNull();
+  });
+
+  it('marks file shortcuts', () => {
+    expect(isFileShortcut('save')).toBe(true);
+    expect(isFileShortcut('open')).toBe(true);
+    expect(isFileShortcut('undo')).toBe(false);
+    expect(isFileShortcut(null)).toBe(false);
   });
 });
