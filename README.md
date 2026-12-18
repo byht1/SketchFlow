@@ -29,7 +29,10 @@ orthogonal arrows, with a smooth animation.
 
 - **Pencil** (the default tool). Strokes are recognized locally (no server, no
   AI): rectangle, ellipse, diamond, line, arrow drawn in one stroke, or a line
-  plus a "V" head. Anything else stays as a free stroke.
+  plus a "V" head. Connectors may bend: an elbow, "Z", "U" or curved stroke from
+  one shape to another becomes an arrow (with a head) or a line (without),
+  drawn port to port (see [Bent connectors](#bent-connectors)). Anything else
+  stays as a free stroke.
 - **Tool panel** on the left (a bottom bar on narrow screens): Pencil, Select
   (click, Shift+click, marquee, move, 8 resize handles; Shift keeps the aspect
   ratio), Eraser (removes every element the path touches; one undo step),
@@ -212,6 +215,31 @@ Everything except `render` and `ui` is plain TypeScript without React and is
 unit-tested in Node. The design and the module contracts are in
 [`docs/superpowers/specs/2026-12-18-sketchflow-design.md`](docs/superpowers/specs/2026-12-18-sketchflow-design.md).
 
+### Bent connectors
+
+A stroke does not need a straight shaft to connect two shapes. The recognizer
+reports an open stroke with a bent, curved or wobbly shaft as a `path`; the
+editor then decides with the shapes on the canvas:
+
+1. The start binds to shape A and the end to a different shape B (inside the
+   shape or within 24 px of its outline): one edge A → B. The hand-drawn path
+   is dropped; the edge runs port to port like any other. An end drawn inside a
+   shape takes the port on the side where the stroke enters it.
+2. A head at either end makes it an arrow pointing to that end; without a head
+   it is a line, and a "V" drawn at one of its ends within 1.5 s adds the head.
+   One clear barb counts as a head only in case 1.
+3. Both ends on the same shape: no connector (no self-loops).
+4. Not between two shapes: a nearly straight stroke stays a straight arrow or
+   line; a bent one stays a free stroke, so a curved doodle never turns into a
+   misleading straight arrow.
+
+The head is found from the direction of the last part of the shaft (up to
+60 px before the tip), so the shaft may bend right before it. Heads may be drawn
+tip-first or barb-first, with uneven barbs, at either end. Scribbles, zig-zags,
+waves, spirals and loops stay free strokes even when they touch shapes: the
+shaft may turn at most 250° in total, with no corner sharper than 140°, at most
+two bends of opposite direction ("Z", "S") and no self-crossing.
+
 ### Plug in a different recognizer
 
 The app depends only on this interface (`src/recognition/types.ts`):
@@ -276,6 +304,11 @@ real handwriting and prints per-kind accuracy.
   overlap.
 - Only rectangles, ellipses and diamonds are recognized from strokes; take the
   other shapes from the library.
+- A bent connector is kept only between two shapes, and it is redrawn port to
+  port (the hand-drawn route is not kept). A head at both ends, a spiral or a
+  loop in the shaft, or more than two opposite bends make the stroke a free
+  stroke. A small "L" (both legs under ~120 px) reads as a big arrowhead; between
+  two shapes it still becomes a line.
 - Text width in the browser is measured; elsewhere (tests) it is estimated, so
   exported files may wrap labels a little differently in other tools.
 - PNG export renders through the browser; fonts follow the system font.
