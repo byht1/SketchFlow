@@ -10,7 +10,7 @@ import {
   STANDARD_SIZE,
   toElkGraph,
 } from '../../src/layout';
-import { simplifyRoute } from '../../src/layout/elkGraph';
+import { elkPortPosition, layoutPorts, pinToPorts, simplifyRoute } from '../../src/layout/elkGraph';
 import { edgePolyline } from '../../src/render/edgeGeometry';
 import { diagram, edge, node, sixBySeven } from './fixtures';
 
@@ -75,10 +75,73 @@ describe('toElkGraph', () => {
     const input = g.children!.find((c) => c.id === 'input')!;
     expect([input.width, input.height]).toEqual([160, 64]);
     expect(g.edges!.map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7']);
+    // Auto-picked ends use the direction's ports: out of E, into W for RIGHT.
     expect(g.edges!.find((e) => e.id === 'e3')).toMatchObject({
-      sources: ['check'],
-      targets: ['fix'],
+      sources: ['check#E'],
+      targets: ['fix#W'],
     });
+  });
+
+  it('emits fixed-position ELK ports at the port points of the resized nodes', () => {
+    const g = toElkGraph(sixBySeven('DOWN'));
+    const check = g.children!.find((c) => c.id === 'check')!;
+    expect(check.layoutOptions).toMatchObject({ 'elk.portConstraints': 'FIXED_POS' });
+    // check has an incoming (N) and two outgoing edges sharing one port (S).
+    expect(check.ports).toEqual([
+      {
+        id: 'check#N',
+        x: check.width! / 2,
+        y: 0,
+        width: 0,
+        height: 0,
+        layoutOptions: { 'elk.port.side': 'NORTH' },
+      },
+      {
+        id: 'check#S',
+        x: check.width! / 2,
+        y: check.height,
+        width: 0,
+        height: 0,
+        layoutOptions: { 'elk.port.side': 'SOUTH' },
+      },
+    ]);
+    const e3 = g.edges!.find((e) => e.id === 'e3')!;
+    const e4 = g.edges!.find((e) => e.id === 'e4')!;
+    expect(e3.sources).toEqual(['check#S']);
+    expect(e4.sources).toEqual(['check#S']);
+  });
+
+  it('keeps locked ports and re-picks auto ports for the direction', () => {
+    const d = sixBySeven('DOWN');
+    const e3 = d.edges.e3!;
+    d.edges.e3 = {
+      ...e3,
+      source: { ...e3.source, port: 'E', portLocked: true },
+      target: { ...e3.target, port: 'E' }, // auto-picked: re-picked to N
+    };
+    const g = toElkGraph(d);
+    expect(g.edges!.find((e) => e.id === 'e3')).toMatchObject({
+      sources: ['check#E'],
+      targets: ['fix#N'],
+    });
+    expect(layoutPorts(d.edges.e3!, 'DOWN')).toEqual({ source: 'E', target: 'N' });
+    expect(layoutPorts(d.edges.e3!, 'RIGHT')).toEqual({ source: 'E', target: 'W' });
+    const check = g.children!.find((c) => c.id === 'check')!;
+    expect(check.ports!.find((p) => p.id === 'check#E')).toMatchObject({
+      x: check.width,
+      y: check.height! / 2,
+      layoutOptions: { 'elk.port.side': 'EAST' },
+    });
+  });
+
+  it('puts a parallelogram port on the side of its bounding box for ELK', () => {
+    expect(elkPortPosition('parallelogram', { width: 160, height: 64 }, 'E')).toEqual({
+      x: 160,
+      y: 32,
+    });
+    const n = elkPortPosition('parallelogram', { width: 160, height: 64 }, 'N');
+    expect(n.y).toBe(0);
+    expect(n.x).toBeGreaterThan(80);
   });
 
   it('sends edge labels with a size, and no labels for unlabelled edges', () => {
@@ -172,23 +235,67 @@ describe('fromElkResult', () => {
     const r = fromElkResult(base(), elk);
     // Old top-left (101, 203) snaps to (104, 200); ELK's is (12, 12).
     expect(r.nodes.a!.bounds).toEqual({ x: 104, y: 200, width: 160, height: 64 });
-    expect(r.nodes.b!.bounds).toEqual({ x: 112, y: 336, width: 144, height: 72 });
+    // b's center (92, 184) moves to (184, 372) and snaps to (184, 376).
+    expect(r.nodes.b!.bounds).toEqual({ x: 112, y: 340, width: 144, height: 72 });
     for (const n of Object.values(r.nodes)) {
-      expect(n.bounds.x % 8).toBe(0);
-      expect(n.bounds.y % 8).toBe(0);
+      expect((n.bounds.x + n.bounds.width / 2) % 8).toBe(0);
+      expect((n.bounds.y + n.bounds.height / 2) % 8).toBe(0);
     }
   });
 
-  it('stores the route as waypoints with ends on the node sides', () => {
+  it('stores the route as waypoints pinned to the ports, and the ports on the ends', () => {
     const r = fromElkResult(base(), elk);
     // Straight run after snapping: the middle points collapse.
     expect(r.edges.ab!.waypoints).toEqual([
       { x: 184, y: 264 },
-      { x: 184, y: 336 },
+      { x: 184, y: 340 },
     ]);
     expect(edgePolyline(r, r.edges.ab!)).toEqual([
       { x: 184, y: 264 },
-      { x: 184, y: 336 },
+      { x: 184, y: 340 },
+    ]);
+    expect(r.edges.ab!.source).toMatchObject({ nodeId: 'a', port: 'S', point: { x: 184, y: 264 } });
+    expect(r.edges.ab!.target).toMatchObject({ nodeId: 'b', port: 'N', point: { x: 184, y: 340 } });
+  });
+
+  it('pins routes to exact port points and keeps them orthogonal', () => {
+    // A bend next to an off-grid port moves along its own segment.
+    expect(
+      pinToPorts(
+        [
+          { x: 96, y: 0 },
+          { x: 96, y: 40 },
+          { x: 200, y: 40 },
+          { x: 200, y: 80 },
+        ],
+        { x: 98.5, y: 0 },
+        'S',
+        { x: 200, y: 80 },
+        'N',
+      ),
+    ).toEqual([
+      { x: 98.5, y: 0 },
+      { x: 98.5, y: 40 },
+      { x: 200, y: 40 },
+      { x: 200, y: 80 },
+    ]);
+    // Two points no longer on one line: a Z in the middle.
+    expect(
+      pinToPorts(
+        [
+          { x: 0, y: 0 },
+          { x: 0, y: 80 },
+        ],
+        { x: 0, y: 0 },
+        'S',
+        { x: 4, y: 80 },
+        'N',
+      ),
+    ).toEqual([
+      { x: 0, y: 0 },
+      { x: 0, y: 40 },
+      { x: 4, y: 40 },
+      { x: 4, y: 80 },
     ]);
   });
 

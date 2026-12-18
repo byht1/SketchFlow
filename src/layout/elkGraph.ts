@@ -4,8 +4,16 @@
  * back onto the diagram (grid snap, placement at the old top-left). No ELK runtime
  * is needed here, so both are unit-tested with hand-made ELK output.
  */
-import type { ElkExtendedEdge, ElkNode, ElkPoint, LayoutOptions } from 'elkjs/lib/elk-api.js';
+import type {
+  ElkExtendedEdge,
+  ElkNode,
+  ElkPoint,
+  ElkPort,
+  LayoutOptions,
+} from 'elkjs/lib/elk-api.js';
 import type { Rect, Vec } from '../geometry/types.ts';
+import { portPoint } from '../model/ports.ts';
+import type { Port } from '../model/ports.ts';
 import { nodeCenter } from '../model/shapeGeometry.ts';
 import type {
   Diagram,
@@ -76,17 +84,76 @@ export function modelOrder(d: Diagram, direction: LayoutDirection): DiagramNode[
   });
 }
 
+/** ELK id of a node's port. Edges at one port share it (they meet at that point). */
+export const portId = (nodeId: string, port: Port): string => `${nodeId}#${port}`;
+
+const ELK_SIDE: Record<Port, string> = { N: 'NORTH', E: 'EAST', S: 'SOUTH', W: 'WEST' };
+
+/**
+ * The ports an edge uses in layout. A locked port (chosen by the user) stays; an
+ * auto-picked one follows the layout direction: out of the bottom and into the
+ * top for DOWN, out of the right and into the left for RIGHT.
+ */
+export function layoutPorts(
+  e: DiagramEdge,
+  direction: LayoutDirection,
+): { source: Port; target: Port } {
+  const pick = (end: EdgeEnd, auto: Port): Port =>
+    end.portLocked === true && end.port ? end.port : auto;
+  return {
+    source: pick(e.source, direction === 'DOWN' ? 'S' : 'E'),
+    target: pick(e.target, direction === 'DOWN' ? 'N' : 'W'),
+  };
+}
+
+/**
+ * Where ELK sees `port` on a node of `size` (relative to its top-left): the port
+ * point moved straight out onto the side of the bounding box, so it lies on the
+ * box as ELK expects (a parallelogram's slanted side is inside its box).
+ * `fromElkResult` puts the route end back on the real port point.
+ */
+export function elkPortPosition(
+  shape: DiagramNode['shape'],
+  size: { width: number; height: number },
+  port: Port,
+): Vec {
+  const p = portPoint({ shape, bounds: { x: 0, y: 0, ...size } }, port);
+  switch (port) {
+    case 'N':
+      return { x: p.x, y: 0 };
+    case 'S':
+      return { x: p.x, y: size.height };
+    case 'E':
+      return { x: size.width, y: p.y };
+    case 'W':
+      return { x: 0, y: p.y };
+  }
+}
+
 export interface ElkGraphOptions {
   /** Defaults to `d.settings.direction`. */
   direction?: LayoutDirection;
 }
 
-/** ELK input graph: every node (standard size) and every edge bound at both ends. */
+/**
+ * ELK input graph: every node (standard size) and every edge bound at both ends.
+ * Edge ends attach to ELK ports at the node's port positions with
+ * `portConstraints: FIXED_POS`, so an edge bound to a side still leaves from that
+ * side after layout (see `layoutPorts` for which ports are kept).
+ */
 export function toElkGraph(d: Diagram, opts: ElkGraphOptions = {}): ElkNode {
   const direction = opts.direction ?? d.settings.direction;
   const sizes = nodeSizes(d);
   const ordered = modelOrder(d, direction);
   const rank = new Map(ordered.map((n, i) => [n.id, i]));
+  /** Ports in use per node, in N, E, S, W order. */
+  const used = new Map<string, Set<Port>>();
+  const use = (nodeId: string, port: Port) => {
+    const set = used.get(nodeId) ?? new Set<Port>();
+    set.add(port);
+    used.set(nodeId, set);
+    return portId(nodeId, port);
+  };
   const edges: ElkExtendedEdge[] = Object.values(d.edges)
     .filter((e) => isGraphEdge(d, e))
     .sort(
@@ -95,10 +162,11 @@ export function toElkGraph(d: Diagram, opts: ElkGraphOptions = {}): ElkNode {
         rank.get(a.target.nodeId!)! - rank.get(b.target.nodeId!)!,
     )
     .map((e) => {
+      const ports = layoutPorts(e, direction);
       const elkEdge: ElkExtendedEdge = {
         id: e.id,
-        sources: [e.source.nodeId!],
-        targets: [e.target.nodeId!],
+        sources: [use(e.source.nodeId!, ports.source)],
+        targets: [use(e.target.nodeId!, ports.target)],
       };
       const text = e.label.trim();
       if (text !== '') elkEdge.labels = [{ id: labelId(e.id), text, ...edgeLabelSize(text) }];
@@ -107,7 +175,24 @@ export function toElkGraph(d: Diagram, opts: ElkGraphOptions = {}): ElkNode {
   return {
     id: ROOT_ID,
     layoutOptions: layoutOptions(direction),
-    children: ordered.map((n) => ({ id: n.id, ...sizes[n.id]! })),
+    children: ordered.map((n) => {
+      const size = sizes[n.id]!;
+      const child: ElkNode = { id: n.id, ...size };
+      const nodePorts = used.get(n.id);
+      if (nodePorts) {
+        child.layoutOptions = { 'elk.portConstraints': 'FIXED_POS' };
+        child.ports = (['N', 'E', 'S', 'W'] as const)
+          .filter((p) => nodePorts.has(p))
+          .map((p): ElkPort => ({
+            id: portId(n.id, p),
+            ...elkPortPosition(n.shape, size, p),
+            width: 0,
+            height: 0,
+            layoutOptions: { 'elk.port.side': ELK_SIDE[p] },
+          }));
+      }
+      return child;
+    }),
     edges,
   };
 }
@@ -121,31 +206,33 @@ function topLeft(rects: readonly Rect[]): Vec | null {
   };
 }
 
-type Side = 'top' | 'bottom' | 'left' | 'right';
+const verticalPort = (p: Port) => p === 'N' || p === 'S';
 
-/** The side of `r` that `p` lies on (nearest side). */
-function sideOf(r: Rect, p: Vec): Side {
-  const dist: [Side, number][] = [
-    ['top', Math.abs(p.y - r.y)],
-    ['bottom', Math.abs(p.y - (r.y + r.height))],
-    ['left', Math.abs(p.x - r.x)],
-    ['right', Math.abs(p.x - (r.x + r.width))],
-  ];
-  return dist.reduce((best, cur) => (cur[1] < best[1] ? cur : best))[0];
-}
-
-/** Put `p` exactly on `side` of `r` (moves only the coordinate across the side). */
-function onSide(r: Rect, side: Side, p: Vec): Vec {
-  switch (side) {
-    case 'top':
-      return { x: p.x, y: r.y };
-    case 'bottom':
-      return { x: p.x, y: r.y + r.height };
-    case 'left':
-      return { x: r.x, y: p.y };
-    case 'right':
-      return { x: r.x + r.width, y: p.y };
+/**
+ * Pin a snapped orthogonal route to its exact port points: the ends become the
+ * port points, and the neighbouring bend moves along its own segment so the first
+ * and last segments stay on the ports' axes. A two-point route whose ports are no
+ * longer on one line gets a Z in the middle.
+ */
+export function pinToPorts(pts: readonly Vec[], a: Vec, pa: Port, b: Vec, pb: Port): Vec[] {
+  if (pts.length <= 2) {
+    if (a.x === b.x || a.y === b.y) return [a, b];
+    if (verticalPort(pa)) {
+      const my = snapTo((a.y + b.y) / 2, GRID);
+      return [a, { x: a.x, y: my }, { x: b.x, y: my }, b];
+    }
+    const mx = snapTo((a.x + b.x) / 2, GRID);
+    return [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b];
   }
+  const out = pts.map((p) => ({ ...p }));
+  const n = out.length;
+  out[0] = a;
+  out[n - 1] = b;
+  if (verticalPort(pa)) out[1]!.x = a.x;
+  else out[1]!.y = a.y;
+  if (verticalPort(pb)) out[n - 2]!.x = b.x;
+  else out[n - 2]!.y = b.y;
+  return out;
 }
 
 /**
@@ -179,16 +266,18 @@ const routePoints = (e: ElkExtendedEdge): ElkPoint[] => {
  * Apply an ELK result to the diagram.
  *
  * - Nodes get ELK's size and position, shifted so the graph's top-left stays where it
- *   was before layout (snapped to the grid), then every coordinate is snapped to the
- *   GRID. Sizes are grid multiples, so a side and an edge end on it stay together.
- * - Graph edges get ELK's route as waypoints: [start, ...bends, end]. The first and
- *   last points sit exactly on the node's side, so `edgePolyline` draws axis-aligned
- *   end segments (see `outlinePointAxisAligned`).
+ *   was before layout (snapped to the grid). Node centers and route bends are then
+ *   snapped to the GRID, so the side-midpoint ports of aligned nodes stay aligned
+ *   (a node's top-left is on the grid or half a grid step off it).
+ * - Graph edges get ELK's route as waypoints: [start, ...bends, end], pinned to the
+ *   exact port points (`pinToPorts`), and their ends get the ports used in layout
+ *   (`layoutPorts`: locked ports kept, auto ports re-picked for the direction).
  * - A labelled graph edge gets `labelPos`: the center of ELK's label box.
  * - An edge bound at one end keeps its free end's offset from that node's center;
  *   its waypoints are cleared. Unbound edges and free strokes are untouched.
  */
-export function fromElkResult(d: Diagram, elk: ElkNode): Diagram {
+export function fromElkResult(d: Diagram, elk: ElkNode, opts: ElkGraphOptions = {}): Diagram {
+  const direction = opts.direction ?? d.settings.direction;
   const children = (elk.children ?? []).filter((c) => c.id in d.nodes);
   const before = topLeft(children.map((c) => d.nodes[c.id]!.bounds));
   const after = topLeft(children.map((c) => ({ x: c.x ?? 0, y: c.y ?? 0, width: 0, height: 0 })));
@@ -203,10 +292,17 @@ export function fromElkResult(d: Diagram, elk: ElkNode): Diagram {
   for (const c of children) {
     const raw = { x: c.x ?? 0, y: c.y ?? 0, width: c.width ?? 0, height: c.height ?? 0 };
     rawRect[c.id] = raw;
-    const pos = snap(raw);
+    // The center goes on the grid: ports sit at side midpoints, so two nodes whose
+    // ports ELK aligned keep them aligned (a straight edge stays straight).
+    const center = snap({ x: raw.x + raw.width / 2, y: raw.y + raw.height / 2 });
     nodes[c.id] = {
       ...d.nodes[c.id]!,
-      bounds: { x: pos.x, y: pos.y, width: raw.width, height: raw.height },
+      bounds: {
+        x: center.x - raw.width / 2,
+        y: center.y - raw.height / 2,
+        width: raw.width,
+        height: raw.height,
+      },
     };
   }
 
@@ -253,17 +349,16 @@ export function fromElkResult(d: Diagram, elk: ElkNode): Diagram {
   for (const [id, e] of Object.entries(d.edges)) {
     const route = routes.get(id);
     if (route && route.length >= 2 && isGraphEdge(d, e) && laidOut(e.source) && laidOut(e.target)) {
-      const pts = route.map(snap);
-      const sId = e.source.nodeId!;
-      const tId = e.target.nodeId!;
-      pts[0] = onSide(nodes[sId]!.bounds, sideOf(rawRect[sId]!, route[0]!), pts[0]!);
-      const last = pts.length - 1;
-      pts[last] = onSide(nodes[tId]!.bounds, sideOf(rawRect[tId]!, route[last]!), pts[last]!);
-      const waypoints = simplifyRoute(pts);
+      const ports = layoutPorts(e, direction);
+      const a = portPoint(nodes[e.source.nodeId!]!, ports.source);
+      const b = portPoint(nodes[e.target.nodeId!]!, ports.target);
+      const waypoints = simplifyRoute(
+        pinToPorts(simplifyRoute(route.map(snap)), a, ports.source, b, ports.target),
+      );
       const next: DiagramEdge = withoutLabelPos({
         ...e,
-        source: { ...e.source, point: waypoints[0]! },
-        target: { ...e.target, point: waypoints[waypoints.length - 1]! },
+        source: { ...e.source, point: a, port: ports.source },
+        target: { ...e.target, point: b, port: ports.target },
         waypoints,
       });
       const center = labelCenters.get(id);
