@@ -89,4 +89,84 @@ describe('edgePolyline', () => {
     const d2 = addNode(d1, { ...a, bounds: { ...a.bounds, y: 200 } });
     expect(edgePolyline(d2, e)[0]).toEqual({ x: 95, y: 200 });
   });
+
+  describe('orthogonal routes (waypoints)', () => {
+    const isAxisAligned = (pts: { x: number; y: number }[]) =>
+      pts.slice(1).every((p, i) => p.x === pts[i]!.x || Math.abs(p.y - pts[i]!.y) < 1e-9);
+
+    it('keeps an off-center vertical entry axis-aligned for every shape', () => {
+      for (const shape of ['rectangle', 'ellipse', 'diamond'] as const) {
+        const d = withNodes(node('a', 'rectangle', 0, 0), node('b', shape, 0, 200));
+        // Enters b from above at x = 30 (center is x = 50).
+        const e = {
+          ...bound('a', 'b'),
+          waypoints: [
+            { x: 30, y: 60 },
+            { x: 30, y: 200 },
+          ],
+        };
+        const pts = edgePolyline(d, e);
+        expect(isAxisAligned(pts), shape).toBe(true);
+        const end = pts[pts.length - 1]!;
+        expect(end.x).toBe(30);
+        expect(end.y).toBeGreaterThanOrEqual(200);
+        expect(end.y).toBeLessThan(230);
+      }
+    });
+
+    it('enters an ellipse on its outline, not on its bounding box', () => {
+      const d = withNodes(node('a', 'rectangle', 0, 0), node('b', 'ellipse', 0, 200));
+      const e = {
+        ...bound('a', 'b'),
+        waypoints: [
+          { x: 20, y: 60 },
+          { x: 20, y: 200 },
+        ],
+      };
+      const end = edgePolyline(d, e).at(-1)!;
+      // (x-50)²/50² + (y-230)²/30² = 1 at x = 20 → y = 230 - 24.
+      expect(end.y).toBeCloseTo(206, 6);
+    });
+
+    it('handles horizontal entries (left-to-right layouts)', () => {
+      const d = withNodes(node('a', 'rectangle', 0, 0), node('b', 'diamond', 300, 0));
+      const e = {
+        ...bound('a', 'b'),
+        waypoints: [
+          { x: 100, y: 20 },
+          { x: 300, y: 20 },
+        ],
+      };
+      const pts = edgePolyline(d, e);
+      expect(isAxisAligned(pts)).toBe(true);
+      expect(pts.at(-1)!.y).toBe(20);
+      expect(pts.at(-1)!.x).toBeGreaterThan(300);
+    });
+
+    it('drops duplicate points where a waypoint is already on the outline', () => {
+      const d = withNodes(node('a', 'rectangle', 0, 0), node('b', 'rectangle', 0, 200));
+      const e = {
+        ...bound('a', 'b'),
+        waypoints: [
+          { x: 50, y: 60 },
+          { x: 50, y: 200 },
+        ],
+      };
+      expect(edgePolyline(d, e)).toEqual([
+        { x: 50, y: 60 },
+        { x: 50, y: 200 },
+      ]);
+    });
+
+    it('falls back to the center rule for a diagonal approach', () => {
+      const d = withNodes(node('a', 'rectangle', 0, 0), node('b', 'rectangle', 300, 300));
+      const e = { ...bound('a', 'b'), waypoints: [{ x: 200, y: 200 }] };
+      const pts = edgePolyline(d, e);
+      // Center (50, 30) toward (200, 200) leaves through the bottom side.
+      expect(pts[0]!.y).toBe(60);
+      expect(pts[0]!.x).toBeCloseTo(50 + (150 * 30) / 170, 6);
+      expect(pts.at(-1)!.y).toBe(300);
+      expect(pts.at(-1)!.x).toBeCloseTo(350 - (150 * 30) / 130, 6);
+    });
+  });
 });

@@ -93,3 +93,43 @@ export function outlinePointToward(node: DiagramNode, toward: Vec): Vec {
   }
   return { x: c.x + dx * t, y: c.y + dy * t };
 }
+
+/** Below this distance (px) a coordinate counts as on a node's corner or side. */
+const AXIS_EPS = 1e-6;
+
+/**
+ * Orthogonal approach: if `from` lies straight above/below the node (its x strictly
+ * inside the node's horizontal extent) or straight left/right of it, return where the
+ * axis-aligned line from `from` meets the outline on the facing side. Otherwise null.
+ * Keeps the last segment of a laid-out (orthogonal) edge axis-aligned even when the
+ * route enters off-center, and for ellipses and diamonds too.
+ */
+export function outlinePointAxisAligned(node: DiagramNode, from: Vec): Vec | null {
+  const { x, y, width, height } = node.bounds;
+  const c = nodeCenter(node);
+  const hw = width / 2;
+  const hh = height / 2;
+  if (hw <= 0 || hh <= 0) return null;
+  // Half-extent of the outline at offset `t` along the other axis, as a fraction (0..1).
+  const extent = (t: number): number => {
+    switch (node.shape) {
+      case 'rectangle':
+        return 1;
+      case 'ellipse':
+        return Math.sqrt(Math.max(0, 1 - t * t));
+      case 'diamond':
+        return Math.max(0, 1 - Math.abs(t));
+    }
+  };
+  const insideX = from.x > x + AXIS_EPS && from.x < x + width - AXIS_EPS;
+  const insideY = from.y > y + AXIS_EPS && from.y < y + height - AXIS_EPS;
+  if (insideX && !insideY) {
+    const dy = hh * extent((from.x - c.x) / hw);
+    return { x: from.x, y: from.y < c.y ? c.y - dy : c.y + dy };
+  }
+  if (insideY && !insideX) {
+    const dx = hw * extent((from.y - c.y) / hh);
+    return { x: from.x < c.x ? c.x - dx : c.x + dx, y: from.y };
+  }
+  return null;
+}
