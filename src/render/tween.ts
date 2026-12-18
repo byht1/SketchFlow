@@ -3,7 +3,7 @@
  * diagram defines the structure (which elements exist); the source only gives
  * starting geometry.
  */
-import { resample } from '../geometry/path.ts';
+import { pointAtHalfLength, resample } from '../geometry/path.ts';
 import type { Rect, Vec } from '../geometry/types.ts';
 import type { Diagram, DiagramEdge, DiagramNode, EdgeEnd } from '../model/types.ts';
 import { edgePolyline } from './edgeGeometry.ts';
@@ -70,12 +70,21 @@ export function tweenDiagram(from: Diagram, to: Diagram, t: number): Diagram {
     }
     const n = e.waypoints.length;
     const start = n > 0 ? startWaypoints(from, f, n) : [];
-    edges[id] = {
+    const next: DiagramEdge = {
       ...e,
       source: lerpEnd(f.source, e.source, t),
       target: lerpEnd(f.target, e.target, t),
       waypoints: start.map((p, i) => lerpVec(p, e.waypoints[i]!, t)),
     };
+    // A laid-out label glides from where it was drawn (its old position or midpoint).
+    if (e.labelPos) {
+      const from0 =
+        f.labelPos && f.waypoints.length > 0
+          ? f.labelPos
+          : pointAtHalfLength(edgePolyline(from, f));
+      next.labelPos = lerpVec(from0, e.labelPos, t);
+    }
+    edges[id] = next;
   }
   return { ...to, nodes, edges };
 }

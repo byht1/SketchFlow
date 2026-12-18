@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { Diagram, DiagramEdge, DiagramNode, FreeStroke } from '../model/types.ts';
 import { edgePolyline } from './edgeGeometry.ts';
+import { edgeLabelBox, nodeLabelLayout } from './labels.ts';
 import { diamondPoints, smoothPath } from './paths.ts';
 
 export const ARROW_MARKER_ID = 'sf-arrowhead';
@@ -47,6 +48,34 @@ function NodeShape({ node }: { node: DiagramNode }) {
   }
 }
 
+function NodeLabel({ node }: { node: DiagramNode }) {
+  const layout = nodeLabelLayout(node);
+  if (!layout) return null;
+  return (
+    <text className="sf-node-label" textAnchor="middle" dominantBaseline="central">
+      {layout.lines.map((line, i) => (
+        <tspan key={i} x={layout.x} y={layout.firstY + i * layout.lineHeight}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  );
+}
+
+/** Edge label on a rounded background halo, so it stays readable over the line. */
+function EdgeLabel({ diagram, edge }: { diagram: Diagram; edge: DiagramEdge }) {
+  const box = edgeLabelBox(diagram, edge);
+  if (!box) return null;
+  return (
+    <g className="sf-edge-label">
+      <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={4} />
+      <text x={box.center.x} y={box.center.y} textAnchor="middle" dominantBaseline="central">
+        {edge.label}
+      </text>
+    </g>
+  );
+}
+
 function EdgePath({ diagram, edge }: { diagram: Diagram; edge: DiagramEdge }) {
   const pts = edgePolyline(diagram, edge);
   const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
@@ -63,7 +92,7 @@ function FreeStrokePath({ stroke }: { stroke: FreeStroke }) {
   return <path className="sf-free sf-appear" d={smoothPath(stroke.points)} />;
 }
 
-/** Renders the whole diagram: free strokes below, then edges, then nodes. */
+/** Renders the whole diagram: free strokes below, then edges, nodes, and labels on top. */
 export const DiagramView = memo(function DiagramView({ diagram }: { diagram: Diagram }) {
   return (
     <g>
@@ -80,6 +109,14 @@ export const DiagramView = memo(function DiagramView({ diagram }: { diagram: Dia
       <g>
         {Object.values(diagram.nodes).map((n) => (
           <NodeShape key={n.id} node={n} />
+        ))}
+      </g>
+      <g pointerEvents="none">
+        {Object.values(diagram.nodes).map((n) => (
+          <NodeLabel key={n.id} node={n} />
+        ))}
+        {Object.values(diagram.edges).map((e) => (
+          <EdgeLabel key={e.id} diagram={diagram} edge={e} />
         ))}
       </g>
     </g>

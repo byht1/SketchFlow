@@ -137,3 +137,26 @@ describe('animatedFrame', () => {
     expect(animatedFrame(b, { from: a, to: b, start: 0 }, 1000, 450)).toBe(b);
   });
 });
+
+describe('tweenDiagram edge labels', () => {
+  it('moves a laid-out label from the old midpoint to its new position', () => {
+    const from = diagram(
+      [node('a', 'rectangle', 0, 0, 100, 50), node('b', 'rectangle', 0, 200, 100, 50)],
+      [{ ...edge('e', 'a', 'b'), label: 'x' }],
+    );
+    const to = {
+      ...from,
+      edges: {
+        e: {
+          ...from.edges.e!,
+          waypoints: [
+            { x: 50, y: 50 },
+            { x: 50, y: 200 },
+          ],
+          labelPos: { x: 50, y: 165 },
+        },
+      },
+    };
+    expect(tweenDiagram(from, to, 0.5).edges.e!.labelPos).toEqual({ x: 50, y: 145 });
+  });
+});

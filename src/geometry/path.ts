@@ -69,3 +69,19 @@ export function distanceToPolyline(p: Vec, poly: readonly Vec[], closed: boolean
   }
   return best;
 }
+
+/** The point halfway along a polyline (by length). */
+export function pointAtHalfLength(points: readonly Vec[]): Vec {
+  const first = points[0];
+  if (!first) return { x: 0, y: 0 };
+  const half = pathLength(points) / 2;
+  let walked = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const seg = distance(a, b);
+    if (seg > 0 && walked + seg >= half) return lerp(a, b, (half - walked) / seg);
+    walked += seg;
+  }
+  return { x: first.x, y: first.y };
+}

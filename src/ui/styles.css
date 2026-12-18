@@ -68,6 +68,23 @@ body,
   stroke: var(--sf-ink);
 }
 
+.sf-node-label,
+.sf-edge-label text {
+  fill: var(--sf-ink);
+  font-size: 14px;
+  user-select: none;
+}
+
+.sf-edge-label text {
+  font-size: 13px;
+}
+
+.sf-edge-label rect {
+  fill: var(--sf-bg);
+  fill-opacity: 0.92;
+  stroke: none;
+}
+
 .sf-arrowhead {
   fill: var(--sf-ink);
 }
