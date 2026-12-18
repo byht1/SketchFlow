@@ -46,6 +46,7 @@ describe('fixtures are present', () => {
       'line',
       'arrow',
       'arrowhead',
+      'path',
       'unknown',
     ] as const) {
       expect(counts.get(kind) ?? 0, kind).toBeGreaterThanOrEqual(15);
