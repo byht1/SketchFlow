@@ -26,6 +26,7 @@ import { toSvg } from '../export/svg.ts';
 import { layoutDiagram } from '../layout/index.ts';
 import { HeuristicRecognizer } from '../recognition/heuristic.ts';
 import { labelOf } from '../recognition/label.ts';
+import { becomesElement } from './commitStroke.ts';
 import type { RecognitionLabel, Recognizer } from '../recognition/types.ts';
 import { DiagramDefs, DiagramView } from '../render/DiagramView.tsx';
 import { GuidesOverlay } from '../render/GuidesOverlay.tsx';
@@ -495,9 +496,11 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const onStroke = (stroke: Stroke) => {
     const recognition = recognizer.recognize(stroke);
     const label = labelOf(recognition);
+    // A bent connector becomes an element only between two nodes (see resolvePath).
+    const recognized = becomesElement(editorRef.current.history.present, recognition);
     // One recognized stroke (incl. a two-stroke arrow conversion) = one history entry.
     setEditor((s) => applyStroke(s, stroke, recognition));
-    if (label !== 'unknown') {
+    if (recognized) {
       setGhosts((g) => [...g, { id: stroke.id, points: stroke.points }]);
       if (editorRef.current.history.present.settings.autoLayout) scheduleAutoLayout();
     }

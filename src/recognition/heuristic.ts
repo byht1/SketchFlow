@@ -14,6 +14,8 @@ import {
   sub,
 } from '../geometry/index.ts';
 import type { Stroke } from '../input/types.ts';
+import { connectorFrom } from './connector.ts';
+import { MIN_CONFIDENCE } from './types.ts';
 import type { Recognition, Recognizer, RecognizedShapeKind } from './types.ts';
 
 /**
@@ -344,6 +346,11 @@ export class HeuristicRecognizer implements Recognizer {
       const backward = arrowFrom([...fine].reverse());
       for (const c of [forward, backward, arrowheadFrom(fine), lineFrom(fine)]) {
         if (c) candidates.push(c);
+      }
+      // Bent / curved connectors only when no straight reading is confident.
+      if (!candidates.some((c) => c.confidence >= MIN_CONFIDENCE)) {
+        const path = connectorFrom(fine);
+        if (path) candidates.push(path);
       }
     }
 

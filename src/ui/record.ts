@@ -14,6 +14,7 @@ export const RECORD_KINDS: readonly RecognitionLabel[] = [
   'line',
   'arrow',
   'arrowhead',
+  'path',
   'unknown',
 ];
 

@@ -81,9 +81,18 @@ export type Recognition =
   | { kind: 'line'; from: Vec; to: Vec; confidence: number }
   | { kind: 'arrow'; from: Vec; to: Vec; confidence: number } // head at `to`
   | { kind: 'arrowhead'; tip: Vec; confidence: number }      // lone "V"/">" stroke
+  | { kind: 'path'; from: Vec; to: Vec; barbs: 0 | 1 | 2;     // bent/curved connector
+      straightness: number; points: Vec[]; confidence: number } // candidate, head at `to`
   | { kind: 'unknown'; confidence: number };
 export interface Recognizer { recognize(stroke: Stroke): Recognition }
 // confidence in [0,1]; below MIN_CONFIDENCE (0.6) the caller treats it as 'unknown'.
+// 'path' (added after stage 1): an open stroke whose shaft is bent, curved or wobbly
+// (elbow, Z, U, arc). The recognizer does not know the nodes, so it reports the
+// shaft ends, the head (barbs at `to`; a head drawn at the stroke start is turned
+// around), the shaft straightness and its simplified points. The caller
+// (`resolvePath` in ui/commitStroke.ts) makes it an edge only when the ends bind to
+// two different nodes; otherwise a straight arrow/line if the shaft is nearly
+// straight (barbs 2 / 0), else a free stroke. A recognizer may never emit 'path'.
 
 // src/model/types.ts
 export interface DiagramNode { id: string; shape: ShapeKind; bounds: Rect; label: string }

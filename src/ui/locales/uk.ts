@@ -70,6 +70,7 @@ export const uk: Dictionary = {
   kindLine: 'лінія',
   kindArrow: 'стрілка',
   kindArrowhead: 'наконечник',
+  kindPath: 'з’єднувач (вигнутий)',
   kindUnknown: 'невідомо',
   groupTools: 'Інструменти',
   toolPencil: 'Олівець',
