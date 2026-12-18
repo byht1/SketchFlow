@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { Rect } from '../geometry/types.ts';
-import { t } from './i18n.ts';
+import { useT } from './i18nContext.ts';
 
 export interface LabelEditorProps {
   /** Where to show the field, in canvas (= container) pixels. */
@@ -19,6 +19,7 @@ export interface LabelEditorProps {
  * onCommit / onCancel is called.
  */
 export function LabelEditor({ rect, initial, multiline, onCommit, onCancel }: LabelEditorProps) {
+  const t = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);
 

@@ -10,6 +10,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOSAVE_KEY } from '../../src/storage';
 import { App } from '../../src/ui/App';
+import { LANGUAGE_KEY } from '../../src/ui/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -164,5 +165,45 @@ describe('App (jsdom smoke)', () => {
     expect(container.querySelectorAll('.sf-node')).toHaveLength(0);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('switches the language at once, stores it and sets <html lang>', () => {
+    act(() => root.render(createElement(App)));
+    const buttonTexts = () => [...container.querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttonTexts()).toContain('Undo');
+    expect(document.documentElement.lang).toBe('en');
+
+    const select = container.querySelector('select.sf-language') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      'English',
+      'Deutsch',
+      'Українська',
+    ]);
+    act(() => {
+      select.value = 'de';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(buttonTexts()).toContain('Rückgängig');
+    expect(buttonTexts()).not.toContain('Undo');
+    expect(container.querySelector('svg.sf-canvas')!.getAttribute('aria-label')).toBe(
+      'Zeichenfläche',
+    );
+    expect(document.documentElement.lang).toBe('de');
+    expect(localStorage.getItem(LANGUAGE_KEY)).toBe('de');
+  });
+
+  it('starts in the stored language and ignores a corrupted one', () => {
+    localStorage.setItem(LANGUAGE_KEY, 'uk');
+    act(() => root.render(createElement(App)));
+    expect(container.querySelector('.sf-empty-hint p')!.textContent).toBe(
+      'Малюйте тут прямокутники і стрілки…',
+    );
+    act(() => root.unmount());
+
+    localStorage.setItem(LANGUAGE_KEY, 'klingon');
+    root = createRoot(container);
+    act(() => root.render(createElement(App)));
+    // jsdom reports navigator.languages = ['en-US', 'en'].
+    expect(document.documentElement.lang).toBe('en');
   });
 });

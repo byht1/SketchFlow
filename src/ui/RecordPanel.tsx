@@ -1,6 +1,6 @@
 import type { RecognitionLabel } from '../recognition/types.ts';
 import type { MessageKey } from './i18n.ts';
-import { t } from './i18n.ts';
+import { useT } from './i18nContext.ts';
 import { RECORD_KINDS } from './record.ts';
 
 const kindLabelKey: Record<RecognitionLabel, MessageKey> = {
@@ -31,6 +31,7 @@ export function RecordPanel({
   onDownload,
   onReset,
 }: RecordPanelProps) {
+  const t = useT();
   return (
     <aside className="sf-record" aria-label={t('recordTitle')}>
       <strong>{t('recordTitle')}</strong>

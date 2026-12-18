@@ -49,14 +49,17 @@ import {
   pendingArrowEnds,
 } from './gesture.ts';
 import type { Tap } from './gesture.ts';
-import { t } from './i18n.ts';
+import { useT } from './i18nContext.ts';
+import { I18nProvider } from './I18nProvider.tsx';
+import { errorText, openErrorNotice } from './notice.ts';
+import type { Notice } from './notice.ts';
 import { AUTO_LAYOUT_DELAY_MS, hasNodes, layoutOutcome } from './layoutRun.ts';
 import { LabelEditor } from './LabelEditor.tsx';
 import { RecordPanel } from './RecordPanel.tsx';
 import { buildFixture, downloadFixture, isRecordShortcut, recordModeFromUrl } from './record.ts';
 import { isEditableTarget, isFileShortcut, shortcutFor } from './shortcuts.ts';
 import { Toolbar } from './Toolbar.tsx';
-import type { ExportKind, Notice } from './Toolbar.tsx';
+import type { ExportKind } from './Toolbar.tsx';
 import { useCanvasGestures } from './useCanvasGestures.ts';
 import {
   browserStorage,
@@ -70,8 +73,6 @@ import {
 } from '../storage/index.ts';
 
 const defaultRecognizer: Recognizer = new HeuristicRecognizer();
-
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Field placement for editing the label of `ref`: over the node, or centered on the edge label. */
 function labelEditorView(
@@ -98,8 +99,22 @@ interface Drag {
   dy: number;
 }
 
-/** The recognizer is injectable so another engine (e.g. an ML model) can replace it. */
-export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognizer }) {
+interface AppProps {
+  /** Injectable so another engine (e.g. an ML model) can replace the heuristic one. */
+  recognizer?: Recognizer;
+}
+
+/** The whole app: UI language provider around the editor. */
+export function App(props: AppProps) {
+  return (
+    <I18nProvider>
+      <Editor {...props} />
+    </I18nProvider>
+  );
+}
+
+function Editor({ recognizer = defaultRecognizer }: AppProps) {
+  const t = useT();
   // Restore the autosaved diagram (a corrupted one is ignored: start empty).
   const [editor, setEditor] = useState<EditorState>(() =>
     createEditorState(loadAutosave(browserStorage()) ?? undefined),
@@ -179,7 +194,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
     (started: Diagram, auto = false) => {
       if (!hasNodes(started)) return;
       finishTween();
-      setNotice((n) => (n?.text === t('layoutError') ? null : n));
+      setNotice((n) => (n?.key === 'layoutError' ? null : n));
       setLayoutsRunning((n) => n + 1);
       layoutDiagram(started)
         .then((result) => {
@@ -196,7 +211,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         })
         .catch((err: unknown) => {
           console.error('Layout failed', err);
-          setNotice({ kind: 'error', text: t('layoutError'), detail: errorText(err) });
+          setNotice({ kind: 'error', key: 'layoutError', detail: errorText(err) });
         })
         .finally(() => setLayoutsRunning((n) => n - 1));
     },
@@ -423,7 +438,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
       setNotice(null);
     } catch (err) {
       console.warn('Open failed', err);
-      setNotice({ kind: 'error', text: t('openError'), detail: errorText(err) });
+      setNotice(openErrorNotice(err));
     }
   };
 
@@ -450,15 +465,15 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         case 'copyMermaid':
           try {
             await navigator.clipboard.writeText(toMermaid(d));
-            setNotice({ kind: 'info', text: t('copied') });
+            setNotice({ kind: 'info', key: 'copied' });
           } catch (err) {
-            setNotice({ kind: 'error', text: t('copyFailed'), detail: errorText(err) });
+            setNotice({ kind: 'error', key: 'copyFailed', detail: errorText(err) });
           }
           break;
       }
     } catch (err) {
       console.error('Export failed', err);
-      setNotice({ kind: 'error', text: t('exportError'), detail: errorText(err) });
+      setNotice({ kind: 'error', key: 'exportError', detail: errorText(err) });
     }
   };
 
