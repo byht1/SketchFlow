@@ -1,0 +1,105 @@
+/**
+ * WCAG AA contrast of the main theme token pairs, read from the real styles.css.
+ * Text needs 4.5:1; non-text graphics (strokes, focus borders) need 3:1.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+type Rgba = [number, number, number, number];
+
+const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+
+function tokens(selector: string): Record<string, string> {
+  const start = css.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`no ${selector} block`);
+  const body = css.slice(start, css.indexOf('}', start));
+  return Object.fromEntries(
+    [...body.matchAll(/(--sf-[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]),
+  );
+}
+
+function parseColor(v: string): Rgba {
+  const hex = /^#([0-9a-f]{6})$/i.exec(v.trim());
+  if (hex) {
+    const n = parseInt(hex[1]!, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+  }
+  const rgba = /^rgba?\(([^)]+)\)$/.exec(v.trim());
+  if (rgba) {
+    const [r, g, b, a = 1] = rgba[1]!.split(',').map(Number);
+    return [r!, g!, b!, a];
+  }
+  throw new Error(`unsupported colour ${v}`);
+}
+
+/** `top` painted over the opaque `under`. */
+const over = (top: Rgba, under: Rgba): Rgba => {
+  const a = top[3];
+  return [0, 1, 2].map((i) => top[i]! * a + under[i]! * (1 - a)).concat(1) as Rgba;
+};
+
+const luminance = ([r, g, b]: Rgba): number => {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+
+const contrast = (a: Rgba, b: Rgba): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+
+const light = tokens(':root');
+const themes = {
+  light,
+  dark: { ...light, ...tokens(":root[data-theme='dark']") },
+};
+
+// [foreground, background, minimum ratio]
+const PAIRS: [string, string, number][] = [
+  ['--sf-ink', '--sf-bg', 4.5],
+  ['--sf-ink-soft', '--sf-bg', 4.5],
+  ['--sf-ink', '--sf-node-fill', 4.5],
+  ['--sf-ink', '--sf-surface', 4.5],
+  ['--sf-ink', '--sf-surface-hover', 4.5],
+  ['--sf-ink', '--sf-panel', 4.5],
+  ['--sf-ink-soft', '--sf-panel', 4.5],
+  ['--sf-ink-soft', '--sf-surface', 4.5],
+  ['--sf-accent-text', '--sf-surface', 4.5],
+  ['--sf-accent-text', '--sf-accent-soft', 4.5],
+  ['--sf-accent-text', '--sf-accent-soft-hover', 4.5],
+  ['--sf-error', '--sf-panel', 4.5],
+  ['--sf-ok', '--sf-panel', 4.5],
+  ['--sf-miss', '--sf-panel', 4.5],
+  // Non-text: strokes, arrowheads, the live stroke and selection on the canvas.
+  ['--sf-ink', '--sf-node-fill', 3],
+  ['--sf-ink-soft', '--sf-bg', 3],
+  ['--sf-live', '--sf-bg', 3],
+  ['--sf-live', '--sf-node-fill', 3],
+];
+
+describe('theme contrast (WCAG AA)', () => {
+  it('(the formula gives 21:1 for black on white)', () => {
+    expect(contrast([0, 0, 0, 1], [255, 255, 255, 1])).toBeCloseTo(21, 5);
+  });
+
+  for (const [name, vars] of Object.entries(themes)) {
+    const bg = parseColor(vars['--sf-bg']!);
+    // Translucent panels sit on the page background.
+    const color = (token: string) => over(parseColor(vars[token]!), bg);
+    for (const [fg, back, min] of PAIRS) {
+      it(`${name}: ${fg} on ${back} ≥ ${min}`, () => {
+        expect(contrast(color(fg), color(back))).toBeGreaterThanOrEqual(min);
+      });
+    }
+  }
+
+  it('the dark theme overrides every light token', () => {
+    expect(Object.keys(tokens(":root[data-theme='dark']")).sort()).toEqual(
+      Object.keys(light).sort(),
+    );
+  });
+});

@@ -1,14 +1,33 @@
+/*
+ * Theme tokens. Light is the default; `data-theme="dark"` on <html> (set by the
+ * inline script in index.html before React mounts, then by useTheme) switches to
+ * the dark palette. Exports do not read these: they use SVG_COLORS (export/svg.ts).
+ * tests/ui/contrast.test.ts checks the text pairs against WCAG AA.
+ */
 :root {
+  color-scheme: light;
   --sf-bg: #fbfbf9;
   --sf-dot: #d4d8dd;
   --sf-ink: #1f2933;
   --sf-ink-soft: #52606d;
+  /* Live stroke, ghosts, selection, focus borders. */
   --sf-live: #2563eb;
+  /* Accent text on controls (darker than --sf-live for contrast on tinted fills). */
+  --sf-accent-text: #1d4ed8;
+  --sf-accent-soft: #e8efff;
+  --sf-accent-soft-hover: #dbe6ff;
   --sf-node-fill: #ffffff;
   --sf-panel: rgba(255, 255, 255, 0.92);
+  /* Buttons, selects, menus, the label field. */
+  --sf-surface: #ffffff;
+  --sf-surface-hover: #f3f4f6;
   --sf-border: #e4e7eb;
   --sf-ok: #15803d;
   --sf-miss: #b45309;
+  --sf-error: #b91c1c;
+  --sf-shadow: rgba(15, 23, 42, 0.06);
+  --sf-shadow-menu: rgba(15, 23, 42, 0.12);
+  --sf-focus-glow: rgba(37, 99, 235, 0.15);
   font-family:
     system-ui,
     -apple-system,
@@ -19,6 +38,29 @@
     sans-serif;
   color: var(--sf-ink);
   background: var(--sf-bg);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --sf-bg: #16181d;
+  --sf-dot: #2e323a;
+  --sf-ink: #e4e7eb;
+  --sf-ink-soft: #9aa5b1;
+  --sf-live: #60a5fa;
+  --sf-accent-text: #93c5fd;
+  --sf-accent-soft: #1c2b47;
+  --sf-accent-soft-hover: #243659;
+  --sf-node-fill: #1f2228;
+  --sf-panel: rgba(31, 34, 40, 0.92);
+  --sf-surface: #23262d;
+  --sf-surface-hover: #2d313a;
+  --sf-border: #363b45;
+  --sf-ok: #4ade80;
+  --sf-miss: #fbbf24;
+  --sf-error: #f87171;
+  --sf-shadow: rgba(0, 0, 0, 0.35);
+  --sf-shadow-menu: rgba(0, 0, 0, 0.5);
+  --sf-focus-glow: rgba(96, 165, 250, 0.25);
 }
 
 html,
@@ -146,7 +188,7 @@ body,
   background: var(--sf-panel);
   border: 1px solid var(--sf-border);
   border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 3px var(--sf-shadow);
   font-size: 14px;
 }
 
@@ -165,15 +207,16 @@ select {
   font: inherit;
   font-size: 13px;
   color: var(--sf-ink);
-  background: #fff;
+  background: var(--sf-surface);
   border: 1px solid var(--sf-border);
   border-radius: 7px;
   padding: 4px 10px;
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
-  background: #f3f4f6;
+button:hover:not(:disabled),
+select:hover {
+  background: var(--sf-surface-hover);
 }
 
 button:disabled {
@@ -250,18 +293,18 @@ button:disabled {
 
 .sf-primary {
   border-color: var(--sf-live);
-  color: var(--sf-live);
+  color: var(--sf-accent-text);
   font-weight: 600;
 }
 
 .sf-toggle-on {
-  background: #e8efff;
+  background: var(--sf-accent-soft);
   border-color: var(--sf-live);
-  color: var(--sf-live);
+  color: var(--sf-accent-text);
 }
 
 button.sf-toggle-on:hover:not(:disabled) {
-  background: #dbe6ff;
+  background: var(--sf-accent-soft-hover);
 }
 
 /* Subtle "ELK is working" state on the Align button. */
@@ -286,7 +329,7 @@ button.sf-toggle-on:hover:not(:disabled) {
 }
 
 .sf-error {
-  color: #b91c1c;
+  color: var(--sf-error);
   font-size: 13px;
 }
 
@@ -300,10 +343,10 @@ button.sf-toggle-on:hover:not(:disabled) {
   line-height: 18px;
   text-align: center;
   color: var(--sf-ink);
-  background: #fff;
+  background: var(--sf-surface);
   border: 2px solid var(--sf-live);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 2px 8px var(--sf-focus-glow);
   outline: none;
   resize: none;
   overflow: hidden;
@@ -348,10 +391,10 @@ button.sf-dismiss {
   flex-direction: column;
   min-width: 170px;
   padding: 4px;
-  background: #fff;
+  background: var(--sf-surface);
   border: 1px solid var(--sf-border);
   border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 6px 20px var(--sf-shadow-menu);
 }
 
 .sf-menu-list button {
@@ -393,4 +436,14 @@ button.sf-dismiss {
   .sf-empty-hint {
     transition: none;
   }
+}
+
+.sf-theme-toggle {
+  min-width: 2.2em;
+  padding-inline: 8px;
+  line-height: 1.2;
+}
+
+.sf-label-editor::placeholder {
+  color: var(--sf-ink-soft);
 }
