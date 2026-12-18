@@ -30,9 +30,28 @@ Thank you for helping. Small, focused pull requests are easiest to review.
   Put logic there and keep `ui` and `render` thin.
 - Never mutate a `Diagram`: every op returns a new one (and the same object for
   a no-op, so history skips it).
-- User-facing text goes through `t()` in `src/ui/i18n.ts`, with both `en` and
-  `uk` entries (a test checks that the keys match).
+- User-facing text (including `aria-label`, `title` and error messages) goes
+  through `t()` from `useT()`. See [Translations](#translations).
+- Colours go through `--sf-*` variables in `src/ui/styles.css`, never literal
+  values in components. Add a new token to both `:root` and
+  `:root[data-theme='dark']`. Exports use `SVG_COLORS`, not CSS variables.
 - Do not load anything from a CDN: the app must work offline.
+
+## Translations
+
+Dictionaries live in `src/ui/locales/` (`en.ts` is the reference, plus `de.ts`
+and `uk.ts`).
+
+1. Add a new key to **every** dictionary in the same change. The parity test in
+   `tests/ui/i18n.test.ts` fails on a missing or extra key, an empty value, or a
+   `{placeholder}` that differs from English.
+2. Use `{name}` for values: `t('openErrorTooLarge', { max: 20 })`.
+3. Keep toolbar labels short: German runs long, and the toolbar must still wrap
+   cleanly on a narrow window. Put details in the `…Title` tooltip key.
+4. Use the platform's own UI words (German: Rückgängig, Wiederholen, Öffnen,
+   Speichern; Ukrainian: Скасувати, Повторити, Відкрити, Зберегти).
+5. Store message keys, not translated text, in state (see `src/ui/notice.ts`),
+   so the text follows a language switch.
 
 ## Tests
 
@@ -56,7 +75,8 @@ commit buildable.
 
 - [ ] `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass.
 - [ ] `npx prettier --check .` passes.
-- [ ] New behaviour has tests; new UI strings exist in `en` and `uk`.
+- [ ] New behaviour has tests; new UI strings exist in `en`, `de` and `uk`.
+- [ ] For UI changes: checked in the light and the dark theme.
 - [ ] No new runtime dependency without a reason in the PR description.
 - [ ] The README is updated if you changed shortcuts, formats or scripts.
 - [ ] For UI changes: a screenshot or a short GIF.

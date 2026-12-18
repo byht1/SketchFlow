@@ -37,7 +37,9 @@ orthogonal arrows, with a smooth animation.
 - Undo/redo, select, drag, delete.
 - Save and open `*.sketchflow.json`; autosave in the browser (`localStorage`).
 - Export: SVG, PNG, draw.io (`.drawio`), Mermaid (`.mmd`, or copy to clipboard).
-- Works offline (service worker), no CDN. English and Ukrainian UI.
+- Works offline (service worker), no CDN.
+- Light and dark themes (or follow the system), UI in English, German and
+  Ukrainian. See [Languages and themes](#languages-and-themes).
 
 ## Run it
 
@@ -72,6 +74,31 @@ Other scripts: `npm run lint`, `npm run typecheck`, `npm run format`,
 Shortcuts use the physical key, so they also work on non-Latin layouts (for
 example Ukrainian). They are off while you type a label.
 
+## Languages and themes
+
+- **Theme**: the toolbar button cycles **System → Light → Dark**. System follows
+  `prefers-color-scheme`, also when it changes while the app is open. The
+  choice is stored in `localStorage` (`sketchflow:theme`). A tiny inline script
+  in `index.html` applies it before the app loads, so the page does not flash.
+- Colours are CSS variables (`--sf-*` in `src/ui/styles.css`); the dark palette
+  overrides them under `:root[data-theme='dark']`. A test checks WCAG AA
+  contrast of the main pairs in both themes.
+- **Exports stay light**: SVG, PNG and draw.io always use the light palette on
+  white (`SVG_COLORS` in `src/export/svg.ts`), whatever the UI theme.
+- **Language**: the toolbar select switches between English, Deutsch and
+  Українська at once, without a reload. The first start uses the browser
+  languages (`de-AT` → German, `uk-UA` → Ukrainian), else English. The choice is
+  stored in `localStorage` (`sketchflow:language`).
+
+### Add a language
+
+1. Copy `src/ui/locales/en.ts` to `src/ui/locales/<code>.ts`, type it as
+   `Dictionary` and translate every value. Keep `{placeholders}` as they are.
+2. Register it in `src/ui/i18n.ts`: add the code to `LANGUAGES`, its native name
+   to `LANGUAGE_NAMES` and the dictionary to `dictionaries`.
+3. Run `npm test`: the parity tests fail on a missing, extra or empty key and on
+   a changed placeholder.
+
 ## Architecture
 
 ```mermaid
@@ -97,7 +124,7 @@ flowchart LR
 | `render`      | React SVG components, label placement, layout animation              |
 | `export`      | `toSvg`, `toPng`, `toDrawio`, `toMermaid`, `serialize`/`deserialize` |
 | `storage`     | debounced `localStorage` autosave, file download / open              |
-| `ui`          | App wiring, toolbar, gestures, shortcuts, i18n                       |
+| `ui`          | App wiring, toolbar, gestures, shortcuts, i18n, theme                |
 
 Everything except `render` and `ui` is plain TypeScript without React and is
 unit-tested in Node. The design and the module contracts are in
@@ -158,7 +185,8 @@ SketchFlow — редактор схем у браузері: малюєте в�
 ромби і стрілки, а кнопка **«Вирівняти»** перекладає всю схему: однакові
 розміри, сітка, охайні ортогональні стрілки, плавна анімація. Підпис додає
 подвійний клік. Є збереження у файл, автозбереження в браузері, експорт у SVG,
-PNG, draw.io і Mermaid, робота офлайн. Інтерфейс англійською та українською.
+PNG, draw.io і Mermaid, робота офлайн. Світла і темна теми (або як у системі),
+інтерфейс англійською, німецькою та українською.
 
 Запуск: `npm ci`, потім `npm run dev`. Тести: `npm test`.
 
