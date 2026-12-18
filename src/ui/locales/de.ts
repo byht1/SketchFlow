@@ -68,6 +68,7 @@ export const de: Dictionary = {
   kindLine: 'Linie',
   kindArrow: 'Pfeil',
   kindArrowhead: 'Pfeilspitze',
+  kindPath: 'Verbinder (gebogen)',
   kindUnknown: 'unbekannt',
   groupTools: 'Werkzeuge',
   toolPencil: 'Stift',

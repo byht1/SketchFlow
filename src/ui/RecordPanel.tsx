@@ -10,6 +10,7 @@ const kindLabelKey: Record<RecognitionLabel, MessageKey> = {
   line: 'kindLine',
   arrow: 'kindArrow',
   arrowhead: 'kindArrowhead',
+  path: 'kindPath',
   unknown: 'kindUnknown',
 };
 

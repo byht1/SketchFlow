@@ -65,6 +65,7 @@ export const en = {
   kindLine: 'line',
   kindArrow: 'arrow',
   kindArrowhead: 'arrowhead',
+  kindPath: 'connector (bent)',
   kindUnknown: 'unknown',
   groupTools: 'Tools',
   toolPencil: 'Pencil',
