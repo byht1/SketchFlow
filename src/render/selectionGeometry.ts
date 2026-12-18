@@ -7,6 +7,8 @@ import type { ResizeHandle } from '../model/resize.ts';
 export const FRAME_GAP = 6;
 /** Side of a resize handle square (px). */
 export const HANDLE_SIZE = 8;
+/** Radius of an edge end handle (px). */
+export const END_HANDLE_RADIUS = 5;
 
 /** The selection frame around `b`. */
 export const frameRect = (b: Rect): Rect => ({

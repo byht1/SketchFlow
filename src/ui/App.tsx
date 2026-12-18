@@ -63,13 +63,22 @@ import type { ExportKind } from './Toolbar.tsx';
 import {
   classifyToolPress,
   cursorFor,
+  endHandlesEdge,
   moveSelection,
   rectFrom,
   resizableNode,
 } from './toolGestures.ts';
 import type { PressTarget } from './toolGestures.ts';
 import { ToolPanel } from './ToolPanel.tsx';
-import { gestureGhost, gestureResult, gestureSelection, gestureView } from './toolPreview.ts';
+import {
+  gestureGhost,
+  gesturePortSnap,
+  gestureResult,
+  gestureSelection,
+  gestureView,
+} from './toolPreview.ts';
+import { portHints, snapAt } from '../render/portHints.ts';
+import { findBindTarget } from '../model/binding.ts';
 import type { Gesture } from './toolPreview.ts';
 import {
   afterPlace,
@@ -191,6 +200,12 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [cursor, setCursor] = useState('crosshair');
   const [live, setLive] = useState<Vec[] | null>(null);
+  // Pointer position while hovering with the Arrow tool (for the port dots).
+  const [hover, setHover] = useState<Vec | null>(null);
+  const hoverRef = useRef<Vec | null>(null);
+  useLayoutEffect(() => {
+    hoverRef.current = hover;
+  });
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   // The label (or free text) being edited.
   const [editing, setEditing] = useState<EditTarget | null>(null);
@@ -547,6 +562,8 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         return { ...g, path: [...g.path, p] };
       case 'arrow':
         return { ...g, to: p, directed: !shift };
+      case 'edge-end':
+        return { ...g, to: p };
       case 'drop':
         return g;
     }
@@ -564,6 +581,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         case 'draw':
         case 'drag':
         case 'move':
+        case 'edge-end':
         case 'marquee':
           clickSelect(p, shift, info.pointerType, info.time);
           break;
@@ -610,6 +628,9 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
             keepAspect: shift,
           });
           break;
+        case 'edge-end':
+          showGesture({ kind: 'edge-end', edgeId: target.edgeId, end: target.end, to: start });
+          break;
         case 'marquee':
           showGesture({ kind: 'marquee', base: s.selection, start, end: start, shift });
           break;
@@ -640,6 +661,9 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     },
     onDragCancel: cancelGesture,
     onHover: (p) => {
+      // The Arrow tool shows the connection points near the pointer before a press.
+      if (toolsRef.current.tool.kind === 'arrow') setHover(p);
+      else if (hoverRef.current) setHover(null);
       const s = editorRef.current;
       const target = classifyToolPress(s.history.present, toolsRef.current.tool, s.selection, p);
       setCursor(cursorFor(target));
@@ -790,6 +814,24 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     tools.tool.kind === 'select' && (!gesture || gesture.kind === 'resize')
       ? resizableNode(shown, selection)
       : null;
+  const endHandlesFor =
+    tools.tool.kind === 'select' && (!gesture || gesture.kind === 'edge-end')
+      ? endHandlesEdge(shown, selection)
+      : null;
+  // Connection points near the pointer while an edge end is being placed.
+  const portDots = useMemo(() => {
+    const placing = gesturePortSnap(shown, gesture);
+    if (placing) return portHints(shown, placing.pointer, placing.snap);
+    const first = live?.[0];
+    const last = live?.[live.length - 1];
+    if (first && last) {
+      const from = findBindTarget(shown, first);
+      return portHints(shown, last, snapAt(shown, last, first, from));
+    }
+    if (hover && !gesture && tools.tool.kind === 'arrow')
+      return portHints(shown, hover, snapAt(shown, hover, null));
+    return [];
+  }, [shown, gesture, live, hover, tools.tool.kind]);
 
   const recordedForKind = recorded[recordKind] ?? [];
 
@@ -832,6 +874,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         role="img"
         aria-label={t('canvasLabel')}
         {...handlers}
+        onPointerLeave={() => setHover(null)}
         onDoubleClick={onDoubleClick}
         onPointerDownCapture={() => {
           // Pressing the canvas ends label editing (the field commits on blur).
@@ -841,11 +884,17 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         <DotGrid />
         <DiagramDefs />
         <DiagramView diagram={shown} />
-        <SelectionOverlay diagram={shown} selection={selection} handlesFor={handlesFor} />
+        <SelectionOverlay
+          diagram={shown}
+          selection={selection}
+          handlesFor={handlesFor}
+          endHandlesFor={endHandlesFor}
+        />
         <ToolOverlay
           marquee={gesture?.kind === 'marquee' ? rectFrom(gesture.start, gesture.end) : null}
           eraser={gesture?.kind === 'erase' ? gesture.path : null}
           ghost={gestureGhost(gesture)}
+          ports={portDots}
         />
         <Ghosts ghosts={ghosts} onDone={removeGhost} />
         <LiveStroke points={live} />

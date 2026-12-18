@@ -89,6 +89,11 @@ const PAIRS: [string, string, number][] = [
   ['--sf-eraser', '--sf-node-fill', 3],
   ['--sf-live', '--sf-surface', 3],
   ['--sf-live', '--sf-panel', 3],
+  // Connection point dots and the highlighted port, on the canvas and on shapes.
+  ['--sf-port', '--sf-bg', 3],
+  ['--sf-port', '--sf-node-fill', 3],
+  ['--sf-port-active', '--sf-bg', 3],
+  ['--sf-port-active', '--sf-node-fill', 3],
 ];
 
 describe('theme contrast (WCAG AA)', () => {

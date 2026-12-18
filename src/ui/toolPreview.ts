@@ -12,7 +12,10 @@ import type { ResizeHandle } from '../model/resize.ts';
 import { isSelectionEmpty, selectOnly } from '../model/selection.ts';
 import type { ElementIds } from '../model/selection.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
-import type { Diagram } from '../model/types.ts';
+import type { Diagram, EdgeEnd } from '../model/types.ts';
+import type { PortSnap } from '../render/portHints.ts';
+import { reconnectEnd } from '../model/binding.ts';
+import type { EdgeEndName } from './toolGestures.ts';
 import {
   PREVIEW_EDGE_ID,
   arrowEdge,
@@ -37,6 +40,8 @@ export type Gesture =
   | { kind: 'marquee'; base: ElementIds; start: Vec; end: Vec; shift: boolean }
   | { kind: 'erase'; path: Vec[] }
   | { kind: 'arrow'; from: Vec; to: Vec; directed: boolean }
+  /** Dragging an end of an edge (Select tool) to another port, node or empty space. */
+  | { kind: 'edge-end'; edgeId: string; end: EdgeEndName; to: Vec }
   | { kind: 'place'; shape: ShapeKind; start: Vec; end: Vec }
   /** A shape dragged from the library; `center` is null while off the canvas. */
   | { kind: 'drop'; shape: ShapeKind; center: Vec | null };
@@ -63,6 +68,8 @@ export function gestureView(d: Diagram, g: Gesture | null): Diagram {
       return distance(g.from, g.to) === 0
         ? d
         : addEdge(d, arrowEdge(d, g.from, g.to, g.directed, PREVIEW_EDGE_ID));
+    case 'edge-end':
+      return reconnectEnd(d, g.edgeId, g.end, g.to);
     default:
       return d;
   }
@@ -119,6 +126,8 @@ export function gestureResult(d: Diagram, g: Gesture): GestureResult {
         created: true,
       };
     }
+    case 'edge-end':
+      return { diagram: reconnectEnd(d, g.edgeId, g.end, g.to), created: false };
     case 'place':
     case 'drop': {
       const ghost = gestureGhost(g);
@@ -132,3 +141,24 @@ export function gestureResult(d: Diagram, g: Gesture): GestureResult {
     }
   }
 }
+
+/**
+ * Pointer and snap target of a gesture that places an edge end (Arrow tool,
+ * dragging an edge end), for the port dots; null for other gestures. `view` is
+ * `gestureView(d, g)`.
+ */
+export function gesturePortSnap(
+  view: Diagram,
+  g: Gesture | null,
+): { pointer: Vec; snap: PortSnap | null } | null {
+  if (g?.kind === 'arrow') {
+    const end = view.edges[PREVIEW_EDGE_ID]?.target;
+    return { pointer: g.to, snap: endSnap(end) };
+  }
+  if (g?.kind === 'edge-end')
+    return { pointer: g.to, snap: endSnap(view.edges[g.edgeId]?.[g.end]) };
+  return null;
+}
+
+const endSnap = (end: EdgeEnd | undefined): PortSnap | null =>
+  end && end.nodeId !== null && end.port ? { nodeId: end.nodeId, port: end.port } : null;

@@ -25,7 +25,7 @@ import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Diagram, DiagramEdge } from '../model/types.ts';
 import { STANDARD_SIZE } from '../layout/sizing.ts';
 import { edgePolyline } from '../render/edgeGeometry.ts';
-import { HANDLE_SIZE, handleCenters } from '../render/selectionGeometry.ts';
+import { END_HANDLE_RADIUS, HANDLE_SIZE, handleCenters } from '../render/selectionGeometry.ts';
 import { HIT_TOLERANCE, classifyPress, hitTest } from './gesture.ts';
 import type { Tool } from './tools.ts';
 
@@ -38,12 +38,40 @@ export type PressTarget =
   | { kind: 'move'; hit: ElementRef }
   /** Select: a resize handle of the single selected node. */
   | { kind: 'resize'; nodeId: string; handle: ResizeHandle }
+  /** Select: an end handle of the single selected edge (drag to re-connect). */
+  | { kind: 'edge-end'; edgeId: string; end: EdgeEndName }
   /** Select: empty canvas (click clears, drag draws a selection frame). */
   | { kind: 'marquee' }
   | { kind: 'erase' }
   | { kind: 'arrow' }
   | { kind: 'place'; shape: ShapeKind }
   | { kind: 'text' };
+
+export type EdgeEndName = 'source' | 'target';
+
+/** The edge whose end handles are shown: the selection is exactly one edge. */
+export function endHandlesEdge(d: Diagram, s: ElementIds): string | null {
+  const only =
+    s.edgeIds.length === 1 && s.nodeIds.length + s.strokeIds.length + s.textIds.length === 0;
+  const id = only ? s.edgeIds[0]! : null;
+  return id !== null && id in d.edges ? id : null;
+}
+
+/** The end handle of the selected edge at `p` (the nearer end wins). */
+export function edgeEndAt(
+  d: Diagram,
+  s: ElementIds,
+  p: Vec,
+): { edgeId: string; end: EdgeEndName } | null {
+  const edgeId = endHandlesEdge(d, s);
+  if (edgeId === null) return null;
+  const pts = edgePolyline(d, d.edges[edgeId]!);
+  const reach = END_HANDLE_RADIUS + 5;
+  const ds = distance(p, pts[0]!);
+  const dt = distance(p, pts[pts.length - 1]!);
+  if (Math.min(ds, dt) > reach) return null;
+  return { edgeId, end: dt < ds ? 'target' : 'source' };
+}
 
 /** The node whose resize handles are shown: the selection is exactly one node. */
 export function resizableNode(d: Diagram, s: ElementIds): string | null {
@@ -80,6 +108,8 @@ export function classifyToolPress(
     case 'pencil':
       return classifyPress(d, p, drawNear);
     case 'select': {
+      const end = edgeEndAt(d, selection, p);
+      if (end) return { kind: 'edge-end', ...end };
       const handle = handleAt(d, selection, p);
       if (handle) return { kind: 'resize', ...handle };
       const hit = hitTest(d, p);
@@ -194,7 +224,8 @@ export const PREVIEW_EDGE_ID = 'sf-preview-edge';
 
 /**
  * The edge the Arrow tool draws from `from` to `to`: ends bind to nodes by the
- * usual rule (inside or within BIND_DISTANCE); `directed` false is a plain line.
+ * usual rule (inside or within BIND_DISTANCE) and snap to a port; an end dropped
+ * on a port dot (within PORT_HIT) locks that port. `directed` false is a plain line.
  */
 export function arrowEdge(
   d: Diagram,
@@ -204,7 +235,7 @@ export function arrowEdge(
   id?: string,
 ): DiagramEdge {
   const edge = createEdge(from, to, directed);
-  return bindEdge(d, id ? { ...edge, id } : edge);
+  return bindEdge(d, id ? { ...edge, id } : edge, { lockOnDot: true });
 }
 
 /**
@@ -241,6 +272,7 @@ export function cursorFor(target: PressTarget): string {
   switch (target.kind) {
     case 'drag':
     case 'move':
+    case 'edge-end':
       return 'move';
     case 'resize':
       return RESIZE_CURSORS[target.handle];

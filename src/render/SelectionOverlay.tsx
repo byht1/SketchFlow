@@ -3,7 +3,7 @@ import type { ElementIds } from '../model/selection.ts';
 import type { Diagram } from '../model/types.ts';
 import { edgePolyline } from './edgeGeometry.ts';
 import { smoothPath } from './paths.ts';
-import { FRAME_GAP, HANDLE_SIZE, handleCenters } from './selectionGeometry.ts';
+import { END_HANDLE_RADIUS, FRAME_GAP, HANDLE_SIZE, handleCenters } from './selectionGeometry.ts';
 
 const polylinePath = (pts: readonly { x: number; y: number }[]) =>
   pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
@@ -13,13 +13,18 @@ export function SelectionOverlay({
   diagram,
   selection,
   handlesFor = null,
+  endHandlesFor = null,
 }: {
   diagram: Diagram;
   selection: ElementIds;
   /** Node whose eight resize handles are shown (Select tool, one node selected). */
   handlesFor?: string | null;
+  /** Edge whose two end handles are shown (Select tool, one edge selected). */
+  endHandlesFor?: string | null;
 }) {
   const resizable = handlesFor !== null ? diagram.nodes[handlesFor] : undefined;
+  const endEdge = endHandlesFor !== null ? diagram.edges[endHandlesFor] : undefined;
+  const ends = endEdge ? edgePolyline(diagram, endEdge) : null;
   return (
     <g className="sf-selection" pointerEvents="none">
       {selection.edgeIds.map((id) => {
@@ -74,6 +79,17 @@ export function SelectionOverlay({
             width={HANDLE_SIZE}
             height={HANDLE_SIZE}
             rx={2}
+          />
+        ))}
+      {ends &&
+        [ends[0]!, ends[ends.length - 1]!].map((p, i) => (
+          <circle
+            key={i === 0 ? 'source' : 'target'}
+            className="sf-end-handle"
+            data-end={i === 0 ? 'source' : 'target'}
+            cx={p.x}
+            cy={p.y}
+            r={END_HANDLE_RADIUS}
           />
         ))}
     </g>

@@ -158,6 +158,38 @@ describe('commitStroke', () => {
       const e = r.diagram.edges[r.created.id]!;
       expect(e.source.nodeId).toBe('a');
       expect(e.target.nodeId).toBe('b');
+      // Snapped to the facing ports; recognition never locks a port.
+      expect(e.source).toMatchObject({ port: 'E' });
+      expect(e.target).toMatchObject({ port: 'W' });
+      expect(e.source.portLocked).toBeUndefined();
+      expect(e.target.portLocked).toBeUndefined();
+    });
+
+    it('snaps a pencil arrow ending deep inside a shape to the port facing its start', () => {
+      // From a's bottom-right area (inside a) to inside b near its top-left corner.
+      const arrow: Recognition = {
+        kind: 'arrow',
+        from: { x: 90, y: 55 },
+        to: { x: 310, y: 5 },
+        confidence: 0.9,
+      };
+      const r = commitStroke(twoBoxes(), initialCommitState, stroke(0), arrow);
+      const e = r.diagram.edges[r.created.id]!;
+      expect(e.source).toMatchObject({ nodeId: 'a', port: 'E' });
+      expect(e.target).toMatchObject({ nodeId: 'b', port: 'W' });
+    });
+
+    it('snaps to the nearest port when an end stops outside the shape', () => {
+      const arrow: Recognition = {
+        kind: 'arrow',
+        from: { x: 50, y: 70 },
+        to: { x: 350, y: -10 },
+        confidence: 0.9,
+      };
+      const r = commitStroke(twoBoxes(), initialCommitState, stroke(0), arrow);
+      const e = r.diagram.edges[r.created.id]!;
+      expect(e.source).toMatchObject({ nodeId: 'a', port: 'S' });
+      expect(e.target).toMatchObject({ nodeId: 'b', port: 'N' });
     });
 
     it('leaves a line within one shape unbound at its second end', () => {
@@ -188,6 +220,8 @@ describe('commitStroke', () => {
       expect(e.directed).toBe(true);
       expect(e.source.nodeId).toBe('b');
       expect(e.target.nodeId).toBe('a');
+      expect(e.source.port).toBe('W');
+      expect(e.target.port).toBe('E');
     });
   });
 });

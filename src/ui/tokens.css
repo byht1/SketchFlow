@@ -35,6 +35,9 @@
   --sf-eraser: #c2410c;
   /* Thin border that keeps pale colour swatches visible. */
   --sf-swatch-border: rgba(15, 23, 42, 0.22);
+  /* Connection point dots while an edge end is placed; the port it will snap to. */
+  --sf-port: #64748b;
+  --sf-port-active: #db2777;
   font-family:
     system-ui,
     -apple-system,
@@ -71,4 +74,6 @@
   --sf-marquee-fill: rgba(96, 165, 250, 0.12);
   --sf-eraser: #fb923c;
   --sf-swatch-border: rgba(255, 255, 255, 0.28);
+  --sf-port: #94a3b8;
+  --sf-port-active: #f472b6;
 }

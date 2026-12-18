@@ -597,6 +597,24 @@ button.sf-swatch-auto:hover:not(:disabled) {
   stroke-width: 1.5;
 }
 
+.sf-end-handle {
+  fill: var(--sf-surface);
+  stroke: var(--sf-live);
+  stroke-width: 2;
+}
+
+.sf-port {
+  fill: var(--sf-node-fill);
+  stroke: var(--sf-port);
+  stroke-width: 1.5;
+}
+
+.sf-port-active {
+  fill: var(--sf-port-active);
+  stroke: var(--sf-node-fill);
+  stroke-width: 2;
+}
+
 .sf-marquee {
   fill: var(--sf-marquee-fill);
   stroke: var(--sf-live);

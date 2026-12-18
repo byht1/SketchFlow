@@ -114,3 +114,34 @@ export function rebindEdge(d: Diagram, edgeId: string): Diagram {
   if (!edge) return d;
   return { ...d, edges: { ...d.edges, [edgeId]: bindEdge(d, edge) } };
 }
+
+/**
+ * Move one end of edge `edgeId` to `p` (dragging an end handle with Select). On a
+ * node (by the usual binding rule, never the other end's node): bound to the port
+ * nearest to `p`, locked, as the user chose it. In empty space: unbound at `p`.
+ * The layout route no longer fits, so waypoints and label position are dropped.
+ * Returns `d` for a missing edge or when nothing changes.
+ */
+export function reconnectEnd(
+  d: Diagram,
+  edgeId: string,
+  which: 'source' | 'target',
+  p: Vec,
+): Diagram {
+  const edge = d.edges[edgeId];
+  if (!edge) return d;
+  const other = which === 'source' ? edge.target : edge.source;
+  const nodeId = findBindTarget(d, p, other.nodeId);
+  const node = nodeId === null ? undefined : d.nodes[nodeId];
+  const end: EdgeEnd = node
+    ? { nodeId: node.id, point: { ...p }, port: nearestPort(node, p), portLocked: true }
+    : { nodeId: null, point: { ...p } };
+  const old = edge[which];
+  const unchanged = node
+    ? old.nodeId === end.nodeId && old.port === end.port && old.portLocked === true
+    : old.nodeId === null && old.point.x === p.x && old.point.y === p.y;
+  if (unchanged && edge.waypoints.length === 0) return d;
+  const next: DiagramEdge = { ...edge, [which]: end, waypoints: [] };
+  delete next.labelPos;
+  return { ...d, edges: { ...d.edges, [edgeId]: next } };
+}
