@@ -23,6 +23,11 @@ export interface DiagramEdge {
   /** Bend points from layout; [] = straight. */
   waypoints: Vec[];
   label: string;
+  /**
+   * Center of the label as placed by layout. Only meaningful while the edge has
+   * layout `waypoints`; otherwise the label sits at the polyline's midpoint.
+   */
+  labelPos?: Vec;
 }
 
 export interface FreeStroke {

@@ -12,3 +12,4 @@ export * from './edit.ts';
 export * from './selection.ts';
 export * from './shapeGeometry.ts';
 export * from './history.ts';
+export * from './label.ts';

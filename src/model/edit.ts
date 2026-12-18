@@ -13,8 +13,9 @@ const shift = (p: Vec, dx: number, dy: number): Vec => ({ x: p.x + dx, y: p.y + 
  * Move nodes, free strokes and the unbound ends of selected edges by (dx, dy).
  *
  * Edges bound to a moved node follow it automatically (see edgePolyline). Layout
- * waypoints of an affected edge are translated when the whole edge moves (every end
- * moves), otherwise cleared so the edge reverts to a straight line.
+ * waypoints (and label position) of an affected edge are translated when the whole
+ * edge moves (every end moves), otherwise cleared so the edge reverts to a straight
+ * line.
  */
 export function moveElements(
   d: Diagram,
@@ -55,8 +56,18 @@ export function moveElements(
     edgesChanged = true;
     const moveUnbound = (end: EdgeEnd): EdgeEnd =>
       selected && end.nodeId === null ? { ...end, point: shift(end.point, dx, dy) } : end;
-    const waypoints = sourceMoves && targetMoves ? e.waypoints.map((p) => shift(p, dx, dy)) : [];
-    edges[id] = { ...e, source: moveUnbound(e.source), target: moveUnbound(e.target), waypoints };
+    const whole = sourceMoves && targetMoves;
+    const waypoints = whole ? e.waypoints.map((p) => shift(p, dx, dy)) : [];
+    const next: DiagramEdge = {
+      ...e,
+      source: moveUnbound(e.source),
+      target: moveUnbound(e.target),
+      waypoints,
+    };
+    // The layout label position belongs to the route: it moves with it or goes.
+    if (e.labelPos && whole) next.labelPos = shift(e.labelPos, dx, dy);
+    else delete next.labelPos;
+    edges[id] = next;
   }
 
   return {

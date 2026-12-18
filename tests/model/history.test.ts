@@ -3,6 +3,7 @@ import { addFreeStroke, emptyDiagram } from '../../src/model';
 import type { Diagram } from '../../src/model';
 import {
   HISTORY_LIMIT,
+  amend,
   canRedo,
   canUndo,
   createHistory,
@@ -91,5 +92,24 @@ describe('setSettings', () => {
   it('returns the same history when nothing changes', () => {
     expect(setSettings(h, { direction: 'DOWN' })).toBe(h);
     expect(setSettings(h, {})).toBe(h);
+  });
+});
+
+describe('amend', () => {
+  it('replaces the present without a new undo step', () => {
+    const d0 = emptyDiagram();
+    const d1 = step(d0, 1);
+    const d1b = step(d1, 9);
+    const h = amend(push(createHistory(d0), d1), d1b);
+    expect(h.present).toBe(d1b);
+    expect(h.past).toEqual([d0]);
+    expect(undo(h).present).toBe(d0);
+    expect(amend(h, h.present)).toBe(h);
+  });
+
+  it('drops the redo stack', () => {
+    const d0 = emptyDiagram();
+    const h = undo(push(createHistory(d0), step(d0, 1)));
+    expect(canRedo(amend(h, step(d0, 2)))).toBe(false);
   });
 });

@@ -23,6 +23,16 @@ export function push(h: History, next: Diagram): History {
   return { past, present: next, future: [] };
 }
 
+/**
+ * Replace the present without a new undo step (and drop the redo stack). Used to
+ * fold an automatic follow-up (auto layout) into the entry of the edit that caused
+ * it, so one undo reverts both. A no-op (`next === present`) returns `h` unchanged.
+ */
+export function amend(h: History, next: Diagram): History {
+  if (next === h.present) return h;
+  return { past: h.past, present: next, future: [] };
+}
+
 export const canUndo = (h: History): boolean => h.past.length > 0;
 export const canRedo = (h: History): boolean => h.future.length > 0;
 
