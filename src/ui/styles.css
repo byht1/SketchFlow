@@ -227,3 +227,45 @@ button:disabled {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+.sf-primary {
+  border-color: var(--sf-live);
+  color: var(--sf-live);
+  font-weight: 600;
+}
+
+.sf-toggle-on {
+  background: #e8efff;
+  border-color: var(--sf-live);
+  color: var(--sf-live);
+}
+
+button.sf-toggle-on:hover:not(:disabled) {
+  background: #dbe6ff;
+}
+
+/* Subtle "ELK is working" state on the Align button. */
+.sf-busy {
+  animation: sf-pulse 900ms ease-in-out infinite alternate;
+  cursor: progress;
+}
+
+@keyframes sf-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-busy {
+    animation: none;
+  }
+}
+
+.sf-error {
+  color: #b91c1c;
+  font-size: 13px;
+}
