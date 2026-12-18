@@ -48,6 +48,9 @@ export const en = {
   featureLayoutTitle: 'Graph-aware layout',
   featureLayoutText:
     'Align places the whole graph with elkjs: layered, top-down or left-right, with orthogonal arrows.',
+  featurePortsTitle: 'Fixed connection points',
+  featurePortsText:
+    'Every shape has four connection points: top, right, bottom and left. Arrows snap to them, stay on them when you move or resize a shape, and keep them through Align.',
   featureToolsTitle: 'Tools and a shape library',
   featureToolsText:
     'Select, erase, draw straight arrows and add text. Drag rounded boxes, cylinders and other shapes from the library, or keep sketching them.',

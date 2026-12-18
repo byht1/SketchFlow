@@ -47,6 +47,9 @@ export const de: LandingDictionary = {
   featureLayoutTitle: 'Layout für den ganzen Graphen',
   featureLayoutText:
     '„Ausrichten“ platziert den gesamten Graphen mit elkjs: in Ebenen, von oben nach unten oder von links nach rechts, mit rechtwinkligen Pfeilen.',
+  featurePortsTitle: 'Feste Verbindungspunkte',
+  featurePortsText:
+    'Jede Form hat vier Verbindungspunkte: oben, rechts, unten und links. Pfeile rasten dort ein, bleiben beim Verschieben und Skalieren daran und behalten sie auch beim Ausrichten.',
   featureToolsTitle: 'Werkzeuge und Formenbibliothek',
   featureToolsText:
     'Auswählen, radieren, gerade Pfeile ziehen und Text setzen. Ziehen Sie abgerundete Kästen, Zylinder und andere Formen aus der Bibliothek oder zeichnen Sie sie weiter von Hand.',

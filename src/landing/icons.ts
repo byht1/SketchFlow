@@ -10,6 +10,8 @@ export const ICONS = {
   align:
     '<rect x="8" y="2" width="8" height="5" rx="1"/><rect x="2" y="17" width="8" height="5" rx="1"/><rect x="14" y="17" width="8" height="5" rx="1"/><path d="M12 7v5M6 17v-5h12v5"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  ports:
+    '<rect x="4" y="6" width="12" height="10" rx="1.5"/><circle cx="10" cy="6" r="1.6"/><circle cx="16" cy="11" r="1.6"/><circle cx="10" cy="16" r="1.6"/><circle cx="4" cy="11" r="1.6"/><path class="lp-icon-accent" d="M17.6 11H21v8"/>',
   cursor: '<path d="M5 3l6 16 2.5-6.5L20 10z"/><path d="M14 14l5 5"/>',
   palette:
     '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2.5-1.5H18a3 3 0 0 0 3-3c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/>',

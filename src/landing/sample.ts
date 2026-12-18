@@ -3,6 +3,7 @@
  * sketch it (uneven sizes, crooked placement). The "after" side is this very
  * diagram run through the editor's own layout (see sampleLayout.ts).
  */
+import type { Port } from '../model/ports.ts';
 import type { Diagram, DiagramEdge, DiagramNode } from '../model/types.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Language } from '../ui/i18n.ts';
@@ -41,10 +42,17 @@ const node = (
   label: string,
 ): DiagramNode => ({ id, shape, bounds: { x, y, width, height }, label });
 
-const edge = (id: string, source: string, target: string, label = ''): DiagramEdge => ({
+const edge = (
+  id: string,
+  source: string,
+  sourcePort: Port,
+  target: string,
+  targetPort: Port,
+  label = '',
+): DiagramEdge => ({
   id,
-  source: { nodeId: source, point: { x: 0, y: 0 } },
-  target: { nodeId: target, point: { x: 0, y: 0 } },
+  source: { nodeId: source, point: { x: 0, y: 0 }, port: sourcePort },
+  target: { nodeId: target, point: { x: 0, y: 0 }, port: targetPort },
   directed: true,
   waypoints: [],
   label,
@@ -63,10 +71,11 @@ export function sketchDiagram(labels: SampleLabels): Diagram {
     node('align', 'rectangle', 36, 318, 134, 62, labels.align),
   ];
   const edges = [
-    edge('e1', 'idea', 'sketch'),
-    edge('e2', 'sketch', 'check'),
-    edge('e3', 'check', 'align', labels.yes),
-    edge('e4', 'check', 'label', labels.no),
+    // Ports as a pencil would snap them; Align re-picks them (none is locked).
+    edge('e1', 'idea', 'E', 'sketch', 'W'),
+    edge('e2', 'sketch', 'S', 'check', 'N'),
+    edge('e3', 'check', 'S', 'align', 'N', labels.yes),
+    edge('e4', 'check', 'E', 'label', 'W', labels.no),
   ];
   return {
     nodes: Object.fromEntries(nodes.map((n) => [n.id, n])),
