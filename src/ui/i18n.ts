@@ -4,9 +4,13 @@
  */
 const en = {
   appName: 'SketchFlow',
-  hint: 'Draw a box, circle, diamond, line or arrow',
+  hint: 'Draw boxes, circles, diamonds and arrows. Drag a shape by its middle; start an arrow at its edge. Click to select.',
+  undo: 'Undo',
+  undoTitle: 'Undo (Ctrl+Z)',
+  redo: 'Redo',
+  redoTitle: 'Redo (Ctrl+Shift+Z or Ctrl+Y)',
   clear: 'Clear',
-  clearTitle: 'Remove everything from the canvas',
+  clearTitle: 'Remove everything from the canvas (can be undone)',
   canvasLabel: 'Drawing canvas',
   recordTitle: 'Record strokes',
   recordKind: 'Expected kind',
@@ -29,9 +33,13 @@ export type Locale = 'en' | 'uk';
 
 const uk: Record<MessageKey, string> = {
   appName: 'SketchFlow',
-  hint: 'Намалюйте прямокутник, коло, ромб, лінію або стрілку',
+  hint: 'Малюйте прямокутники, кола, ромби і стрілки. Фігуру тягніть за середину, стрілку починайте від краю. Клік виділяє.',
+  undo: 'Скасувати',
+  undoTitle: 'Скасувати (Ctrl+Z)',
+  redo: 'Повторити',
+  redoTitle: 'Повторити (Ctrl+Shift+Z або Ctrl+Y)',
   clear: 'Очистити',
-  clearTitle: 'Прибрати все з полотна',
+  clearTitle: 'Прибрати все з полотна (можна скасувати)',
   canvasLabel: 'Полотно для малювання',
   recordTitle: 'Запис штрихів',
   recordKind: 'Очікуваний тип',

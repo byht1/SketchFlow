@@ -198,3 +198,32 @@ button:disabled {
     display: none;
   }
 }
+
+.sf-canvas.sf-over-node {
+  cursor: move;
+}
+
+.sf-canvas.sf-dragging {
+  cursor: grabbing;
+}
+
+.sf-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.sf-selected-frame {
+  fill: none;
+  stroke: var(--sf-live);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.sf-selected-line {
+  fill: none;
+  stroke: var(--sf-live);
+  stroke-opacity: 0.35;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
