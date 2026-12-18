@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { isEditableTarget, shortcutFor } from '../../src/ui/shortcuts';
+
+const key = (
+  k: string,
+  mods: Partial<Record<'ctrl' | 'meta' | 'shift' | 'alt', boolean>> = {},
+  code = '',
+) => ({
+  key: k,
+  code,
+  ctrlKey: !!mods.ctrl,
+  metaKey: !!mods.meta,
+  shiftKey: !!mods.shift,
+  altKey: !!mods.alt,
+});
+
+describe('shortcutFor', () => {
+  it('maps undo and redo', () => {
+    expect(shortcutFor(key('z', { ctrl: true }))).toBe('undo');
+    expect(shortcutFor(key('z', { meta: true }))).toBe('undo');
+    expect(shortcutFor(key('Z', { ctrl: true, shift: true }))).toBe('redo');
+    expect(shortcutFor(key('z', { meta: true, shift: true }))).toBe('redo');
+    expect(shortcutFor(key('y', { ctrl: true }))).toBe('redo');
+  });
+
+  it('uses the physical key on non-Latin layouts', () => {
+    expect(shortcutFor(key('я', { ctrl: true }, 'KeyZ'))).toBe('undo');
+    expect(shortcutFor(key('н', { ctrl: true }, 'KeyY'))).toBe('redo');
+  });
+
+  it('maps delete and escape', () => {
+    expect(shortcutFor(key('Delete'))).toBe('delete');
+    expect(shortcutFor(key('Backspace'))).toBe('delete');
+    expect(shortcutFor(key('Escape'))).toBe('escape');
+  });
+
+  it('ignores other keys and Alt combinations', () => {
+    expect(shortcutFor(key('z'))).toBeNull();
+    expect(shortcutFor(key('z', { ctrl: true, alt: true }))).toBeNull();
+    expect(shortcutFor(key('Delete', { ctrl: true }))).toBeNull();
+    expect(shortcutFor(key('a', { ctrl: true }))).toBeNull();
+  });
+});
+
+describe('isEditableTarget', () => {
+  it('detects text inputs', () => {
+    expect(isEditableTarget({ tagName: 'INPUT' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'TEXTAREA' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+  });
+  it('allows the canvas and buttons', () => {
+    expect(isEditableTarget({ tagName: 'svg' })).toBe(false);
+    expect(isEditableTarget({ tagName: 'BUTTON' })).toBe(false);
+    expect(isEditableTarget(null)).toBe(false);
+  });
+});

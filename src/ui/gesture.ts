@@ -1,0 +1,86 @@
+/**
+ * Pure pointer-gesture decisions. The pencil is the only tool, so a press is
+ * disambiguated by where it starts:
+ *
+ * - Press inside the inner CORE_RATIO (60%) "core" of a node → the node is grabbed:
+ *   moving more than DRAG_THRESHOLD px drags it (with the selection, if the node is
+ *   selected); releasing without moving is a click (select).
+ * - Press anywhere else — the outline band of a node, near a node, empty canvas →
+ *   the pencil draws. So arrows start at a shape's edge. A stroke that never moves
+ *   more than DRAG_THRESHOLD px is a click instead (select / clear selection).
+ * - Exception: within the two-stroke-arrow window, a press near the end of the line
+ *   just drawn always draws, so the "V" head can be drawn inside a shape.
+ *
+ * The rule is the same for mouse, touch and pen and needs no timing.
+ */
+import { distance } from '../geometry/vec.ts';
+import { distanceToPolyline } from '../geometry/path.ts';
+import type { Vec } from '../geometry/types.ts';
+import type { ElementIds, ElementRef } from '../model/selection.ts';
+import { containsPoint, distanceToOutline } from '../model/shapeGeometry.ts';
+import type { Diagram, DiagramNode } from '../model/types.ts';
+import { COMBINE_DISTANCE, COMBINE_WINDOW_MS } from '../recognition/combine.ts';
+import { edgePolyline } from '../render/edgeGeometry.ts';
+import type { CommitState } from './commitStroke.ts';
+
+/** Movement (px) that separates a click from a drag or a stroke. */
+export const DRAG_THRESHOLD = 4;
+/** Share of a node (scaled around its center) that grabs the node instead of drawing. */
+export const CORE_RATIO = 0.6;
+/** Click tolerance (px) around outlines, edges and free strokes. */
+export const HIT_TOLERANCE = 8;
+
+export type PressTarget = { kind: 'drag'; nodeId: string } | { kind: 'draw' };
+
+/** Nodes from top to bottom (render order is insertion order, last on top). */
+const nodesTopFirst = (d: Diagram): DiagramNode[] => Object.values(d.nodes).reverse();
+
+/**
+ * Decide what a primary press at `p` starts. `drawNear` are points (pending
+ * two-stroke-arrow line ends) around which the press always draws.
+ */
+export function classifyPress(d: Diagram, p: Vec, drawNear: readonly Vec[] = []): PressTarget {
+  if (drawNear.some((q) => distance(p, q) <= COMBINE_DISTANCE)) return { kind: 'draw' };
+  const node = nodesTopFirst(d).find((n) => containsPoint(n, p, CORE_RATIO));
+  return node ? { kind: 'drag', nodeId: node.id } : { kind: 'draw' };
+}
+
+/** Ends of the last line while an arrowhead may still be added to it (`now` in stroke time). */
+export function pendingArrowEnds(state: CommitState, now: number): Vec[] {
+  const line = state.lastLine;
+  if (!line) return [];
+  const elapsed = now - line.time;
+  return elapsed >= 0 && elapsed <= COMBINE_WINDOW_MS ? [line.from, line.to] : [];
+}
+
+export const exceedsDragThreshold = (start: Vec, p: Vec): boolean =>
+  distance(start, p) > DRAG_THRESHOLD;
+
+/** A stroke whose points all stay within DRAG_THRESHOLD of its start is a click. */
+export function isClickStroke(points: readonly Vec[]): boolean {
+  const first = points[0];
+  return !first || points.every((p) => !exceedsDragThreshold(first, p));
+}
+
+/** Topmost element at `p`: nodes (render on top), then edges, then free strokes. */
+export function hitTest(d: Diagram, p: Vec, tolerance = HIT_TOLERANCE): ElementRef | null {
+  const node = nodesTopFirst(d).find(
+    (n) => containsPoint(n, p) || distanceToOutline(n, p) <= tolerance,
+  );
+  if (node) return { type: 'node', id: node.id };
+  const edge = Object.values(d.edges)
+    .reverse()
+    .find((e) => distanceToPolyline(p, edgePolyline(d, e), false) <= tolerance);
+  if (edge) return { type: 'edge', id: edge.id };
+  const stroke = Object.values(d.freeStrokes)
+    .reverse()
+    .find((s) => distanceToPolyline(p, s.points, false) <= tolerance);
+  return stroke ? { type: 'free', id: stroke.id } : null;
+}
+
+/** What a drag that grabbed `nodeId` moves: the selection if it holds the node, else the node. */
+export function dragTargets(selection: ElementIds, nodeId: string): ElementIds {
+  return selection.nodeIds.includes(nodeId)
+    ? selection
+    : { nodeIds: [nodeId], edgeIds: [], strokeIds: [] };
+}
