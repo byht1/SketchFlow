@@ -33,7 +33,7 @@ export const de: LandingDictionary = {
   stepsTitle: 'So funktioniert’s',
   stepDrawTitle: 'Zeichnen',
   stepDrawText:
-    'Skizzieren Sie Formen und Pfeile mit Maus, Touchpad oder Stift. Keine Palette, kein mühsames Verschieben von Blöcken.',
+    'Skizzieren Sie Formen und Pfeile mit Maus, Touchpad oder Stift. Sie brauchen keine Palette und schieben keine Blöcke mühsam zurecht.',
   stepRecognizedTitle: 'Erkannt',
   stepRecognizedText:
     'Aus jedem Strich wird eine saubere Form oder ein Pfeil. Pfeile hängen an den Formen, die sie berühren, und wandern mit.',
@@ -47,6 +47,12 @@ export const de: LandingDictionary = {
   featureLayoutTitle: 'Layout für den ganzen Graphen',
   featureLayoutText:
     '„Ausrichten“ platziert den gesamten Graphen mit elkjs: in Ebenen, von oben nach unten oder von links nach rechts, mit rechtwinkligen Pfeilen.',
+  featureToolsTitle: 'Werkzeuge und Formenbibliothek',
+  featureToolsText:
+    'Auswählen, radieren, gerade Pfeile ziehen und Text setzen. Ziehen Sie abgerundete Kästen, Zylinder und andere Formen aus der Bibliothek oder zeichnen Sie sie weiter von Hand.',
+  featureColorsTitle: 'Farben',
+  featureColorsText:
+    'Linien, Füllungen und Text bekommen eigene Farben. Die Vorgaben sind im hellen und dunklen Design gut lesbar, und jeder Export übernimmt sie.',
   featureHistoryTitle: 'Rückgängig und Wiederholen',
   featureHistoryText:
     'Jeder Strich, jede Verschiebung, Beschriftung und Anordnung lässt sich zurücknehmen. Ein Schritt zurück entfernt einen Strich samt automatischem Layout.',

@@ -34,7 +34,7 @@ export const en = {
   stepsTitle: 'How it works',
   stepDrawTitle: 'Draw',
   stepDrawText:
-    'Sketch shapes and arrows with a mouse, a touchpad or a pen. No palette, no dragging blocks into place.',
+    'Sketch shapes and arrows with a mouse, a touchpad or a pen. You do not need a palette, and you do not drag blocks into place.',
   stepRecognizedTitle: 'Recognized',
   stepRecognizedText:
     'Each stroke turns into a clean shape or arrow. Arrows attach to the shapes they touch and follow them.',
@@ -48,6 +48,12 @@ export const en = {
   featureLayoutTitle: 'Graph-aware layout',
   featureLayoutText:
     'Align places the whole graph with elkjs: layered, top-down or left-right, with orthogonal arrows.',
+  featureToolsTitle: 'Tools and a shape library',
+  featureToolsText:
+    'Select, erase, draw straight arrows and add text. Drag rounded boxes, cylinders and other shapes from the library, or keep sketching them.',
+  featureColorsTitle: 'Colours',
+  featureColorsText:
+    'Give lines, fills and text a colour of their own. The presets read well in light and dark themes, and every export keeps them.',
   featureHistoryTitle: 'Undo and redo',
   featureHistoryText:
     'Every stroke, move, label and layout can be undone. One undo reverts a stroke together with its automatic layout.',
