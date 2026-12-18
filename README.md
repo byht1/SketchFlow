@@ -2,6 +2,9 @@
 
 **Sketch a diagram freehand. Press Align. Get a clean diagram.**
 
+**Try it:** [byht1.github.io/SketchFlow](https://byht1.github.io/SketchFlow/)
+(landing page) · [open the editor](https://byht1.github.io/SketchFlow/app/)
+
 SketchFlow is a small, open-source diagram editor that runs in the browser. You
 draw boxes, circles, diamonds and arrows with a mouse, a touchpad or a pen. Each
 stroke turns into a clean shape or connector. One click on **Align** re-lays out
@@ -47,13 +50,16 @@ Requires Node.js 20 or newer.
 
 ```sh
 npm ci           # install exact dependencies
-npm run dev      # dev server at http://localhost:5173
+npm run dev      # dev server: landing at http://localhost:5173/, editor at /app/
 npm test         # unit tests (Vitest)
 npm run build    # production build in dist/ (works from any sub-path)
 npm run preview  # serve dist/ locally
 ```
 
-Other scripts: `npm run lint`, `npm run typecheck`, `npm run format`,
+Other scripts: `npm run check:dist` (verify the built site), `npm run og`
+(regenerate `public/og.png`).
+
+More: `npm run lint`, `npm run typecheck`, `npm run format`,
 `npm run fixtures` (regenerate synthetic stroke fixtures).
 
 ## Keyboard shortcuts
@@ -79,8 +85,9 @@ example Ukrainian). They are off while you type a label.
 - **Theme**: the toolbar button cycles **System → Light → Dark**. System follows
   `prefers-color-scheme`, also when it changes while the app is open. The
   choice is stored in `localStorage` (`sketchflow:theme`). A tiny inline script
-  in `index.html` applies it before the app loads, so the page does not flash.
-- Colours are CSS variables (`--sf-*` in `src/ui/styles.css`); the dark palette
+  in each page's HTML applies it before the page renders, so it does not flash.
+  The landing page and the editor share the theme and language choice.
+- Colours are CSS variables (`--sf-*` in `src/ui/tokens.css`); the dark palette
   overrides them under `:root[data-theme='dark']`. A test checks WCAG AA
   contrast of the main pairs in both themes.
 - **Exports stay light**: SVG, PNG and draw.io always use the light palette on
@@ -125,6 +132,32 @@ flowchart LR
 | `export`      | `toSvg`, `toPng`, `toDrawio`, `toMermaid`, `serialize`/`deserialize` |
 | `storage`     | debounced `localStorage` autosave, file download / open              |
 | `ui`          | App wiring, toolbar, gestures, shortcuts, i18n, theme                |
+| `landing`     | the landing page (plain TS, no React or ELK), its strings and sample |
+
+### Site layout
+
+The build has two pages: the landing page at the site root (`index.html`,
+`src/landing/`) and the editor at `app/` (`app/index.html`, `src/main.tsx`).
+
+```text
+dist/
+  index.html            landing page (rendered in English at build time)
+  app/index.html        editor
+  assets/               hashed JS/CSS; ELK only for the editor
+  sw.js                 service worker, scope = site root (both pages)
+  manifest.webmanifest  installable app, start_url ./app/
+  og.png, icons
+```
+
+- The landing page loads no React and no ELK. Its before/after picture is a
+  sample diagram laid out by the editor's own `layoutDiagram` in Node at build
+  time (`scripts/vite-plugin-landing.ts`), then drawn as inline SVG. The plugin
+  also renders the English page into `index.html`; `src/landing/main.ts`
+  re-renders it in the visitor's language.
+- Landing strings live in `src/landing/locales/`; features and steps are data
+  in `src/landing/content.ts`, so a new feature is one entry plus its strings.
+- Both pages register the same `sw.js` with the site root as scope. Offline,
+  a navigation falls back to the cached page of its own path.
 
 Everything except `render` and `ui` is plain TypeScript without React and is
 unit-tested in Node. The design and the module contracts are in
@@ -188,7 +221,11 @@ SketchFlow — редактор схем у браузері: малюєте в�
 PNG, draw.io і Mermaid, робота офлайн. Світла і темна теми (або як у системі),
 інтерфейс англійською, німецькою та українською.
 
-Запуск: `npm ci`, потім `npm run dev`. Тести: `npm test`.
+Сайт: [byht1.github.io/SketchFlow](https://byht1.github.io/SketchFlow/),
+редактор — [byht1.github.io/SketchFlow/app/](https://byht1.github.io/SketchFlow/app/).
+
+Запуск: `npm ci`, потім `npm run dev` (лендінг на `/`, редактор на `/app/`).
+Тести: `npm test`.
 
 ## Contributing
 

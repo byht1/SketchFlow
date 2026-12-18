@@ -6,7 +6,8 @@ Thank you for helping. Small, focused pull requests are easiest to review.
 
 1. Install Node.js 20 or newer (CI uses Node 22 and 24).
 2. Clone the repository and run `npm ci`.
-3. Run `npm run dev` and open the printed URL.
+3. Run `npm run dev` and open the printed URL: the landing page is at `/`, the
+   editor at `/app/`.
 
 ## Scripts
 
@@ -20,6 +21,8 @@ Thank you for helping. Small, focused pull requests are easiest to review.
 | `npm run format`     | Prettier, write                                   |
 | `npm run build`      | type check and production build into `dist/`      |
 | `npm run preview`    | serve `dist/` (the service worker runs only here) |
+| `npm run check:dist` | verify `dist/`: pages, worker, all local URLs     |
+| `npm run og`         | regenerate `public/og.png` (commit the result)    |
 | `npm run fixtures`   | regenerate synthetic stroke fixtures              |
 
 ## Code style
@@ -32,7 +35,7 @@ Thank you for helping. Small, focused pull requests are easiest to review.
   a no-op, so history skips it).
 - User-facing text (including `aria-label`, `title` and error messages) goes
   through `t()` from `useT()`. See [Translations](#translations).
-- Colours go through `--sf-*` variables in `src/ui/styles.css`, never literal
+- Colours go through `--sf-*` variables in `src/ui/tokens.css`, never literal
   values in components. Add a new token to both `:root` and
   `:root[data-theme='dark']`. Exports use `SVG_COLORS`, not CSS variables.
 - Do not load anything from a CDN: the app must work offline.
@@ -52,6 +55,12 @@ and `uk.ts`).
    Speichern; Ukrainian: Скасувати, Повторити, Відкрити, Зберегти).
 5. Store message keys, not translated text, in state (see `src/ui/notice.ts`),
    so the text follows a language switch.
+
+The landing page has its own dictionaries in `src/landing/locales/` with the
+same rules; `tests/landing/i18n.test.ts` checks them. To show a new feature on
+the landing page, add its title and text keys there and one entry to
+`FEATURES` in `src/landing/content.ts`. If the sample labels change, run
+`npm run og`.
 
 ## Tests
 
