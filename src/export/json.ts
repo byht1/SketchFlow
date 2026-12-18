@@ -1,9 +1,13 @@
 /**
- * SketchFlow's own file format: `{ format: 'sketchflow', version: 2, diagram }`.
+ * SketchFlow's own file format: `{ format: 'sketchflow', version: 3, diagram }`.
  *
  * Version 2 added free text (`diagram.texts`) and colours (`style` on nodes,
- * edges, free strokes and free texts; each colour `#rrggbb`). Version 1 files are
- * still read: `migrate` turns them into version 2 (no texts, no colours).
+ * edges, free strokes and free texts; each colour `#rrggbb`). Version 3 added
+ * connection points: a bound edge end must have `port` (`N`, `E`, `S` or `W`) and
+ * may have `portLocked` (boolean). Version 1 and 2 files are still read: `migrate`
+ * brings them to version 3, and `assignPorts` gives every bound end the port the
+ * binding rule picks from its stored point (see `choosePort`); a layout route that
+ * does not start and end at those ports is dropped (Align draws a new one).
  *
  * `deserialize` never trusts its input: it checks every field, copies only known
  * fields into fresh objects, and throws a descriptive Error on anything invalid.
@@ -13,6 +17,7 @@
 import type { Vec } from '../geometry/types.ts';
 import { emptyDiagram } from '../model/diagram.ts';
 import { MAX_LABEL_LENGTH } from '../model/label.ts';
+import { PORTS, choosePort, isPort, portPoint } from '../model/ports.ts';
 import { STYLE_PROPS, parseHexColor } from '../model/style.ts';
 import type { StyleProp } from '../model/style.ts';
 import type {
@@ -28,7 +33,7 @@ import { SHAPE_KINDS } from '../model/shapeKinds.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 
 export const FILE_FORMAT = 'sketchflow';
-export const FILE_VERSION = 2;
+export const FILE_VERSION = 3;
 /** Oldest version `deserialize` still reads (and migrates). */
 export const OLDEST_FILE_VERSION = 1;
 export const FILE_EXTENSION = '.sketchflow.json';
@@ -196,18 +201,35 @@ function parseNode(o: Record<string, unknown>, path: string, nodeId: string): Di
   );
 }
 
-function parseEnd(v: unknown, path: string): EdgeEnd {
+/**
+ * An edge end. `port` and `portLocked` are checked whenever present; they are kept
+ * only on a bound end. With `requirePort` (version 3) a bound end must have a port.
+ */
+function parseEnd(v: unknown, path: string, requirePort: boolean): EdgeEnd {
   const o = obj(v, path);
   const nodeId =
     o.nodeId === null || o.nodeId === undefined ? null : id(o.nodeId, `${path}.nodeId`);
-  return { nodeId, point: vec(o.point, `${path}.point`) };
+  const end: EdgeEnd = { nodeId, point: vec(o.point, `${path}.point`) };
+  if (o.port !== undefined && !isPort(o.port))
+    fail(`${path}.port`, `must be one of ${PORTS.join(', ')}`);
+  const locked = o.portLocked === undefined ? false : bool(o.portLocked, `${path}.portLocked`);
+  if (nodeId === null) return end;
+  if (isPort(o.port)) end.port = o.port;
+  else if (requirePort) fail(`${path}.port`, 'is required for an end bound to a node');
+  if (locked && end.port) end.portLocked = true;
+  return end;
 }
 
-function parseEdge(o: Record<string, unknown>, path: string, edgeId: string): DiagramEdge {
+function parseEdge(
+  o: Record<string, unknown>,
+  path: string,
+  edgeId: string,
+  requirePort: boolean,
+): DiagramEdge {
   const edge: DiagramEdge = {
     id: edgeId,
-    source: parseEnd(o.source, `${path}.source`),
-    target: parseEnd(o.target, `${path}.target`),
+    source: parseEnd(o.source, `${path}.source`, requirePort),
+    target: parseEnd(o.target, `${path}.target`, requirePort),
     directed: bool(o.directed, `${path}.directed`),
     waypoints: o.waypoints === undefined ? [] : vecs(o.waypoints, `${path}.waypoints`, 0),
     label: label(o.label, `${path}.label`),
@@ -234,12 +256,51 @@ function parseText(o: Record<string, unknown>, path: string, textId: string): Fr
 
 /**
  * Bring an older file up to FILE_VERSION. Version 1 had no free texts and no
- * colours, so its diagram is used as is with `texts: {}`.
+ * colours, so its diagram gets `texts: {}`. Versions 1 and 2 had no ports: the
+ * parser accepts bound ends without one, and `assignPorts` fills them in.
  */
 export function migrate(file: Record<string, unknown>): Record<string, unknown> {
-  if (file.version !== 1) return file;
-  const diagram = isObject(file.diagram) ? { ...file.diagram, texts: {} } : file.diagram;
-  return { ...file, version: 2, diagram };
+  if (file.version === FILE_VERSION) return file;
+  if (file.version !== 1 && file.version !== 2) return file;
+  const diagram =
+    file.version === 1 && isObject(file.diagram) ? { ...file.diagram, texts: {} } : file.diagram;
+  return { ...file, version: FILE_VERSION, diagram };
+}
+
+const samePoint = (a: Vec, b: Vec) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
+
+/**
+ * Give every bound end without a port the port the binding rule picks: nearest to
+ * the end's stored point, or facing the other end when the point is inside the
+ * node. A layout route whose first or last waypoint is not on the new port is
+ * dropped with its label position (it no longer fits). Mutates `edges` (fresh
+ * objects from the parser).
+ */
+export function assignPorts(
+  nodes: Record<string, DiagramNode>,
+  edges: Record<string, DiagramEdge>,
+): void {
+  for (const e of Object.values(edges)) {
+    let changed = false;
+    for (const [end, other] of [
+      [e.source, e.target],
+      [e.target, e.source],
+    ] as const) {
+      const node = end.nodeId === null ? undefined : nodes[end.nodeId];
+      if (!node || end.port) continue;
+      end.port = choosePort(node, end.point, other.point);
+      changed = true;
+    }
+    if (!changed || e.waypoints.length === 0) continue;
+    const fits = (end: EdgeEnd, p: Vec) => {
+      const node = end.nodeId === null ? undefined : nodes[end.nodeId];
+      return !node || !end.port || samePoint(portPoint(node, end.port), p);
+    };
+    if (!fits(e.source, e.waypoints[0]!) || !fits(e.target, e.waypoints.at(-1)!)) {
+      e.waypoints = [];
+      delete e.labelPos;
+    }
+  }
 }
 
 function parseSettings(v: unknown): Diagram['settings'] {
@@ -283,16 +344,24 @@ export function deserialize(json: string): Diagram {
     );
   if (!Number.isInteger(raw.version) || (raw.version as number) < OLDEST_FILE_VERSION)
     fail('version', `must be ${OLDEST_FILE_VERSION} to ${FILE_VERSION}`);
+  const requirePort = raw.version === FILE_VERSION;
   const file = migrate(raw);
   const d = obj(file.diagram, 'diagram');
   const nodes = record(d.nodes, 'diagram.nodes', parseNode);
-  const edges = record(d.edges, 'diagram.edges', parseEdge);
+  const edges = record(d.edges, 'diagram.edges', (o, path, edgeId) =>
+    parseEdge(o, path, edgeId, requirePort),
+  );
   const freeStrokes = record(d.freeStrokes, 'diagram.freeStrokes', parseStroke);
   const texts = record(d.texts, 'diagram.texts', parseText);
-  // Unbind ends that point at missing nodes.
+  // Unbind ends that point at missing nodes (they lose their port too).
   for (const e of Object.values(edges)) {
     for (const end of [e.source, e.target])
-      if (end.nodeId !== null && !Object.hasOwn(nodes, end.nodeId)) end.nodeId = null;
+      if (end.nodeId !== null && !Object.hasOwn(nodes, end.nodeId)) {
+        end.nodeId = null;
+        delete end.port;
+        delete end.portLocked;
+      }
   }
+  assignPorts(nodes, edges);
   return { nodes, edges, freeStrokes, texts, settings: parseSettings(d.settings) };
 }

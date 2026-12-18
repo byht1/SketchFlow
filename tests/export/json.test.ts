@@ -47,6 +47,7 @@ describe('serialize / deserialize', () => {
     const f = raw();
     f.diagram.edges.e1.target.nodeId = 'ghost';
     const d = deserialize(JSON.stringify(f));
+    // It loses its port too.
     expect(d.edges.e1!.target).toEqual({ nodeId: null, point: f.diagram.edges.e1.target.point });
     expect(d.edges.e1!.source.nodeId).toBe('a');
   });
@@ -70,8 +71,8 @@ describe('deserialize rejects invalid input', () => {
       () => JSON.stringify({ format: 'drawio', version: 1, diagram: {} }),
       /format/,
     ],
-    ['a newer version', () => wrap({}, { version: 3 }), /Unsupported SketchFlow file version 3/],
-    ['a bad version', () => wrap({}, { version: '1' }), /version must be 1 to 2/],
+    ['a newer version', () => wrap({}, { version: 4 }), /Unsupported SketchFlow file version 4/],
+    ['a bad version', () => wrap({}, { version: '1' }), /version must be 1 to 3/],
     [
       'a missing diagram',
       () => JSON.stringify({ format: 'sketchflow', version: 1 }),

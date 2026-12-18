@@ -1,7 +1,17 @@
-import type { Diagram } from '../../src/model';
+import type { Diagram, DiagramEdge, Port } from '../../src/model';
 import { diagram, edge, node } from '../layout/fixtures';
 
-/** A small diagram with every element kind, labels with XML specials, and a laid-out edge. */
+/** `e` with ports on its bound ends. */
+const ported = (e: DiagramEdge, source: Port, target?: Port): DiagramEdge => ({
+  ...e,
+  source: { ...e.source, port: source },
+  target: target ? { ...e.target, port: target } : e.target,
+});
+
+/**
+ * A small diagram with every element kind, labels with XML specials, a laid-out
+ * edge (from a's E port to c's N port) and a locked port.
+ */
 export function sample(): Diagram {
   const d = diagram(
     [
@@ -10,9 +20,9 @@ export function sample(): Diagram {
       node('c', 'diamond', 240, 160, 128, 96, 'ok?'),
     ],
     [
-      { ...edge('e1', 'a', 'b'), label: 'yes & no' },
+      { ...ported(edge('e1', 'a', 'b'), 'S', 'N'), label: 'yes & no' },
       {
-        ...edge('e2', 'a', 'c'),
+        ...ported(edge('e2', 'a', 'c'), 'E', 'N'),
         directed: false,
         waypoints: [
           { x: 160, y: 32 },
@@ -22,9 +32,10 @@ export function sample(): Diagram {
         label: 'side',
         labelPos: { x: 232, y: 32 },
       },
-      edge('e3', 'c', null, { x: 0, y: 0 }, { x: 500, y: 400 }),
+      ported(edge('e3', 'c', null, { x: 0, y: 0 }, { x: 500, y: 400 }), 'E'),
     ],
   );
+  d.edges.e1!.target.portLocked = true;
   d.freeStrokes.f1 = {
     id: 'f1',
     points: [

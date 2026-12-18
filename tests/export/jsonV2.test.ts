@@ -17,10 +17,9 @@ const node = (style?: unknown) => ({
   },
 });
 
-describe('file format version 2', () => {
-  it('writes version 2', () => {
-    expect(FILE_VERSION).toBe(2);
-    expect(JSON.parse(serialize(sample())).version).toBe(2);
+describe('file format version 2 features', () => {
+  it('writes the current version', () => {
+    expect(JSON.parse(serialize(sample())).version).toBe(FILE_VERSION);
   });
 
   it('round-trips free texts and colours', () => {
@@ -44,7 +43,7 @@ describe('file format version 2', () => {
     const v1 = { format: 'sketchflow', version: 1, diagram: node() };
     expect(migrate(v1)).toEqual({
       format: 'sketchflow',
-      version: 2,
+      version: 3,
       diagram: { ...node(), texts: {} },
     });
     const d = deserialize(JSON.stringify(v1));
@@ -52,9 +51,11 @@ describe('file format version 2', () => {
     expect(d.nodes.a!.style).toBeUndefined();
   });
 
-  it('leaves a version 2 file to the parser', () => {
+  it('migrates a version 2 file to version 3 (ports are filled in by the parser)', () => {
     const v2 = { format: 'sketchflow', version: 2, diagram: {} };
-    expect(migrate(v2)).toBe(v2);
+    expect(migrate(v2)).toEqual({ ...v2, version: 3 });
+    const v3 = { format: 'sketchflow', version: 3, diagram: {} };
+    expect(migrate(v3)).toBe(v3);
   });
 
   it('stores colours in lower case and drops an empty style', () => {
