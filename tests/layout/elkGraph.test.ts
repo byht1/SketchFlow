@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import type { ElkNode } from 'elkjs/lib/elk-api.js';
+import {
+  fromElkResult,
+  isGraphEdge,
+  modelOrder,
+  nodeSizes,
+  ownWidth,
+  STANDARD_SIZE,
+  toElkGraph,
+} from '../../src/layout';
+import { simplifyRoute } from '../../src/layout/elkGraph';
+import { edgePolyline } from '../../src/render/edgeGeometry';
+import { diagram, edge, node, sixBySeven } from './fixtures';
+
+describe('nodeSizes', () => {
+  it('gives every node of one kind the standard size of that kind', () => {
+    const sizes = nodeSizes(sixBySeven());
+    expect(sizes.input).toEqual(STANDARD_SIZE.rectangle);
+    expect(sizes.save).toEqual(STANDARD_SIZE.rectangle);
+    expect(sizes.start).toEqual(STANDARD_SIZE.ellipse);
+    expect(sizes.check).toEqual(STANDARD_SIZE.diamond);
+  });
+
+  it('widens for a label in 16 px steps and shares the width within a kind', () => {
+    // 22 chars × 7.5 + 32 = 197 → 208.
+    expect(ownWidth('rectangle', 'Validate the user data')).toBe(208);
+    const d = diagram([
+      node('a', 'rectangle', 0, 0, 100, 50, 'Validate the user data'),
+      node('b', 'rectangle', 0, 100, 100, 50, 'OK'),
+      node('c', 'ellipse', 0, 200, 100, 50, 'OK'),
+    ]);
+    const sizes = nodeSizes(d);
+    expect(sizes.a).toEqual({ width: 208, height: 64 });
+    expect(sizes.b).toEqual({ width: 208, height: 64 });
+    expect(sizes.c).toEqual(STANDARD_SIZE.ellipse);
+  });
+
+  it('lets only an unusually long label widen its own node', () => {
+    const long = 'A very long label that would make every box huge';
+    const d = diagram([
+      node('a', 'rectangle', 0, 0, 100, 50, long),
+      node('b', 'rectangle', 0, 100, 100, 50, ''),
+    ]);
+    const sizes = nodeSizes(d);
+    expect(sizes.a!.width).toBeGreaterThan(240);
+    expect(sizes.a!.width % 16).toBe(0);
+    expect(sizes.b).toEqual(STANDARD_SIZE.rectangle);
+  });
+});
+
+describe('toElkGraph', () => {
+  it('maps nodes with uniform sizes and ids, and sets the direction', () => {
+    const g = toElkGraph(sixBySeven('RIGHT'));
+    expect(g.layoutOptions?.['elk.direction']).toBe('RIGHT');
+    expect(g.layoutOptions?.['elk.algorithm']).toBe('layered');
+    expect(g.layoutOptions?.['elk.edgeRouting']).toBe('ORTHOGONAL');
+    expect(g.children).toHaveLength(6);
+    const input = g.children!.find((c) => c.id === 'input')!;
+    expect([input.width, input.height]).toEqual([160, 64]);
+    expect(g.edges!.map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7']);
+    expect(g.edges!.find((e) => e.id === 'e3')).toMatchObject({
+      sources: ['check'],
+      targets: ['fix'],
+    });
+  });
+
+  it('an explicit direction overrides the settings', () => {
+    expect(toElkGraph(sixBySeven('DOWN'), { direction: 'RIGHT' }).layoutOptions).toMatchObject({
+      'elk.direction': 'RIGHT',
+    });
+  });
+
+  it('includes only edges bound at both ends to two existing nodes', () => {
+    const d = diagram(
+      [
+        node('a', 'rectangle', 0, 0),
+        node('b', 'rectangle', 0, 200),
+        node('lonely', 'diamond', 300, 0),
+      ],
+      [
+        edge('ok', 'a', 'b'),
+        edge('dangling', 'a', null),
+        edge('free', null, null),
+        edge('self', 'a', 'a'),
+        edge('gone', 'a', 'missing'),
+      ],
+    );
+    expect(toElkGraph(d).edges!.map((e) => e.id)).toEqual(['ok']);
+    expect(isGraphEdge(d, d.edges.dangling!)).toBe(false);
+    // Isolated nodes take part in layout.
+    expect(toElkGraph(d).children!.map((c) => c.id)).toContain('lonely');
+  });
+
+  it('orders children by the drawing (across the layer flow) for model order', () => {
+    const d = diagram([
+      node('right', 'rectangle', 400, 0),
+      node('left', 'rectangle', 0, 50),
+      node('mid', 'rectangle', 200, 300),
+    ]);
+    expect(modelOrder(d, 'DOWN').map((n) => n.id)).toEqual(['left', 'mid', 'right']);
+    expect(modelOrder(d, 'RIGHT').map((n) => n.id)).toEqual(['right', 'left', 'mid']);
+    expect(toElkGraph(d).children!.map((c) => c.id)).toEqual(['left', 'mid', 'right']);
+  });
+});
+
+describe('fromElkResult', () => {
+  const base = () =>
+    diagram(
+      [node('a', 'rectangle', 101, 203), node('b', 'ellipse', 400, 500)],
+      [
+        edge('ab', 'a', 'b'),
+        edge('dangle', 'a', null, { x: 0, y: 0 }, { x: 600, y: 210 }),
+        edge('free', null, null, { x: 1, y: 2 }, { x: 3, y: 4 }),
+      ],
+    );
+  // Hand-made ELK output: a above b, graph top-left at (12, 12).
+  const elk: ElkNode = {
+    id: 'root',
+    children: [
+      { id: 'a', x: 12, y: 12, width: 160, height: 64 },
+      { id: 'b', x: 20, y: 148, width: 144, height: 72 },
+    ],
+    edges: [
+      {
+        id: 'ab',
+        sources: ['a'],
+        targets: ['b'],
+        sections: [
+          {
+            id: 's',
+            startPoint: { x: 92, y: 76 },
+            bendPoints: [
+              { x: 92, y: 112 },
+              { x: 92.3, y: 112 },
+            ],
+            endPoint: { x: 92.3, y: 148 },
+          },
+        ],
+      },
+    ],
+  };
+
+  it('moves the graph to the old top-left (snapped) and snaps everything to the grid', () => {
+    const r = fromElkResult(base(), elk);
+    // Old top-left (101, 203) snaps to (104, 200); ELK's is (12, 12).
+    expect(r.nodes.a!.bounds).toEqual({ x: 104, y: 200, width: 160, height: 64 });
+    expect(r.nodes.b!.bounds).toEqual({ x: 112, y: 336, width: 144, height: 72 });
+    for (const n of Object.values(r.nodes)) {
+      expect(n.bounds.x % 8).toBe(0);
+      expect(n.bounds.y % 8).toBe(0);
+    }
+  });
+
+  it('stores the route as waypoints with ends on the node sides', () => {
+    const r = fromElkResult(base(), elk);
+    // Straight run after snapping: the middle points collapse.
+    expect(r.edges.ab!.waypoints).toEqual([
+      { x: 184, y: 264 },
+      { x: 184, y: 336 },
+    ]);
+    expect(edgePolyline(r, r.edges.ab!)).toEqual([
+      { x: 184, y: 264 },
+      { x: 184, y: 336 },
+    ]);
+  });
+
+  it('keeps a dangling end at its offset from the bound node', () => {
+    const d = base();
+    const r = fromElkResult(d, elk);
+    const before = { x: 101 + 55, y: 203 + 35 }; // old center of a
+    const after = { x: 104 + 80, y: 200 + 32 };
+    expect(r.edges.dangle!.target.point).toEqual({
+      x: 600 + after.x - before.x,
+      y: 210 + after.y - before.y,
+    });
+    expect(r.edges.dangle!.waypoints).toEqual([]);
+  });
+
+  it('leaves unbound edges and free strokes untouched', () => {
+    const d = {
+      ...base(),
+      freeStrokes: { f: { id: 'f', points: [{ x: 5, y: 5 }] } },
+    };
+    const r = fromElkResult(d, elk);
+    expect(r.edges.free).toBe(d.edges.free);
+    expect(r.freeStrokes).toBe(d.freeStrokes);
+    expect(r.settings).toBe(d.settings);
+  });
+
+  it('returns the diagram unchanged for an empty result', () => {
+    const d = base();
+    expect(fromElkResult(d, { id: 'root', children: [] })).toBe(d);
+  });
+});
+
+describe('simplifyRoute', () => {
+  it('drops duplicates and middle points of straight runs, keeps the ends', () => {
+    expect(
+      simplifyRoute([
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 8 },
+        { x: 0, y: 16 },
+        { x: 8, y: 16 },
+        { x: 16, y: 16 },
+      ]),
+    ).toEqual([
+      { x: 0, y: 0 },
+      { x: 0, y: 16 },
+      { x: 16, y: 16 },
+    ]);
+  });
+});
