@@ -51,6 +51,9 @@ export const en = {
   featurePortsTitle: 'Fixed connection points',
   featurePortsText:
     'Every shape has four connection points: top, right, bottom and left. Arrows snap to them, stay on them when you move or resize a shape, and keep them through Align.',
+  featureSketchTitle: 'Sketch mode: draw everything, format once',
+  featureSketchText:
+    'Sketch the whole diagram without interruptions, then press Format. Boxes drawn with several strokes, arrows with a separate head and connectors all become a clean, aligned diagram in one undo step.',
   featureGuidesTitle: 'Smart alignment guides',
   featureGuidesText:
     'Move, resize or place a shape by hand and it snaps to the edges and centers of the others, to equal gaps and to equal sizes. Guides show why; hold Alt to move freely.',

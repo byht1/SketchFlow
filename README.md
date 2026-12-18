@@ -33,6 +33,16 @@ orthogonal arrows, with a smooth animation.
   one shape to another becomes an arrow (with a head) or a line (without),
   drawn port to port (see [Bent connectors](#bent-connectors)). Anything else
   stays as a free stroke.
+- **Sketch mode** (_Instant | Sketch_ in the toolbar): draw the whole diagram
+  first; strokes stay raw (a softer colour) and nothing jumps while you draw.
+  **Format** (Shift+F) then recognizes all raw strokes together and aligns the
+  result, as one undo step (Ctrl+Z brings the raw sketch back exactly). Formatting
+  a batch understands more than single strokes: a box drawn as two "L"s or four
+  lines, an ellipse as two arcs, a diamond as two "V"s, an arrow with its head
+  drawn separately (matched by distance, at any time), and connectors bound to
+  shapes from the same batch. Strokes it cannot read stay free strokes. Raw
+  strokes can be moved, erased and recoloured like free strokes; their colour
+  carries over. See [Formatting timing](#formatting-timing).
 - **Tool panel** on the left (a bottom bar on narrow screens): Pencil, Select
   (click, Shift+click, marquee, move, 8 resize handles; Shift keeps the aspect
   ratio), Eraser (removes every element the path touches; one undo step),
@@ -68,8 +78,8 @@ orthogonal arrows, with a smooth animation.
   6 px), to equal gaps between its neighbours in a row or a column, and (when
   resizing) to the width or height of another shape. Thin guide lines, gap
   lengths and "same size" marks show what it snapped to. Hold **Alt** to move
-  freely; the magnet button in the toolbar turns snapping off (remembered in the
-  browser).
+  freely; the switch in the settings popover (⚙) turns snapping off
+  (remembered in the browser).
 - **Align** (Shift+A): layout with [elkjs](https://github.com/kieler/elkjs)
   (`layered`, top-down or left-right), uniform sizes, grid snap, orthogonal
   routes, room for edge labels, animated transition. **Auto** aligns after each
@@ -107,6 +117,7 @@ More: `npm run lint`, `npm run typecheck`, `npm run format`,
 | Undo                       | Ctrl+Z (Cmd+Z)                         |
 | Redo                       | Ctrl+Shift+Z or Ctrl+Y                 |
 | Align the whole diagram    | Shift+A                                |
+| Format the raw strokes     | Shift+F                                |
 | Delete the selection       | Delete or Backspace                    |
 | Pencil / Select / Eraser   | P / V / E                              |
 | Arrow / Text               | A / T                                  |
@@ -122,6 +133,28 @@ More: `npm run lint`, `npm run typecheck`, `npm run format`,
 
 Shortcuts use the physical key, so they also work on non-Latin layouts (for
 example Ukrainian). They are off while you type a label.
+
+## Formatting timing
+
+The settings popover (⚙ in the toolbar) holds the formatting **timing**
+settings. They are personal preferences in the browser, not part of the diagram.
+(They are not layout spacing settings: those do not exist yet.)
+
+- **Recognize after pause** (Instant mode): _At once_ (default), 0.5, 1, 2 or
+  3 s. At once, each stroke is recognized as soon as you lift the pen. With a
+  pause, strokes stay raw and pulse gently; once you have not drawn for that
+  long, all raw strokes are formatted together with the same batch rules as
+  Sketch mode (so a shape may take several strokes). A new stroke restarts the
+  pause. Auto aligns afterwards only when it is on. Undo after the pause brings
+  the raw strokes back (one step); each further undo removes one raw stroke.
+  Undo also stops the pause: the strokes wait for the next stroke or Format.
+- **Auto-align after pause**: 0.6 s (default), 1, 2, 3 or 5 s between the last
+  change and the automatic layout when **Auto** is on.
+- **Snap to alignment guides**: on or off.
+
+The draw mode (Instant or Sketch) is remembered too. Switching to Instant with
+raw strokes left keeps them raw and keeps **Format** in the toolbar until they
+are formatted.
 
 ## Connection points
 
@@ -290,7 +323,7 @@ real handwriting and prints per-kind accuracy.
 
 ### File formats
 
-- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 4, "diagram": … }`.
+- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 5, "diagram": … }`.
   Version 2 adds free text (`diagram.texts`) and an optional `style` per
   element (`stroke`, `fill`, `text` as `#rrggbb`; no value means Auto). Version 3
   adds connection points: an arrow end bound to a shape has `port` (`N`, `E`,
@@ -300,7 +333,10 @@ real handwriting and prints per-kind accuracy.
   dropped (press Align again). Version 4 adds opacity: a colour may also be
   `#rrggbbaa` (lower case; a fully opaque colour is always `#rrggbb`). Files of
   versions 1 to 3 open with their colours as they are; older apps refuse
-  version 4 files. Opening validates every field; an arrow end bound
+  version 4 files. Version 5 adds raw strokes: a free stroke may have
+  `pending: true` (it waits for Format; its `points` are the raw pointer
+  samples, and the key order of `freeStrokes` is the drawing order). Older
+  files open unchanged. Opening validates every field; an arrow end bound
   to a missing shape is unbound instead of failing.
 - SVG and PNG: explicit colours as set; Auto colours use the light palette. A
   semi-transparent colour is `#rrggbb` plus `fill-opacity`/`stroke-opacity`, and
@@ -335,6 +371,10 @@ real handwriting and prints per-kind accuracy.
   loop in the shaft, or more than two opposite bends make the stroke a free
   stroke. A small "L" (both legs under ~120 px) reads as a big arrowhead; between
   two shapes it still becomes a line.
+- Format joins a shape from 2 to 4 strokes only when their ends meet (within
+  28 px) and the strokes close the outline; a shape drawn with overlapping or
+  scribbled strokes stays free strokes. A lone head joins the nearest headless
+  line of the batch whose end is within 30 px of its tip.
 - Text width in the browser is measured; elsewhere (tests) it is estimated, so
   exported files may wrap labels a little differently in other tools.
 - PNG export renders through the browser; fonts follow the system font.
@@ -345,7 +385,9 @@ real handwriting and prints per-kind accuracy.
 ## Українською
 
 SketchFlow — редактор схем у браузері: малюєте від руки прямокутники, кола,
-ромби і стрілки, а кнопка **«Вирівняти»** перекладає всю схему: однакові
+ромби і стрілки (миттєво або в режимі **«Ескіз»**: спершу малюєте всю схему,
+потім **«Форматувати»** розпізнає все разом, зокрема фігури з кількох штрихів),
+а кнопка **«Вирівняти»** перекладає всю схему: однакові
 розміри, сітка, охайні ортогональні стрілки, плавна анімація. Підпис додає
 подвійний клік. Панель інструментів (олівець, виділення, гумка, стрілка,
 текст), бібліотека фігур (зокрема заокруглений блок, паралелограм і циліндр) та

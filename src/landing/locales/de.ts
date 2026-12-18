@@ -50,6 +50,9 @@ export const de: LandingDictionary = {
   featurePortsTitle: 'Feste Verbindungspunkte',
   featurePortsText:
     'Jede Form hat vier Verbindungspunkte: oben, rechts, unten und links. Pfeile rasten dort ein, bleiben beim Verschieben und Skalieren daran und behalten sie auch beim Ausrichten.',
+  featureSketchTitle: 'Skizzenmodus: alles zeichnen, einmal formatieren',
+  featureSketchText:
+    'Zeichnen Sie das ganze Diagramm ohne Unterbrechung und drücken Sie dann „Formatieren“. Formen aus mehreren Strichen, Pfeile mit eigener Spitze und Verbindungen werden in einem Schritt zu einem sauberen, ausgerichteten Diagramm. Ein Rückgängig holt die Skizze zurück.',
   featureGuidesTitle: 'Intelligente Hilfslinien',
   featureGuidesText:
     'Verschieben, skalieren oder platzieren Sie eine Form von Hand: Sie rastet an Kanten und Mitten anderer Formen, an gleichen Abständen und gleichen Größen ein. Hilfslinien zeigen den Grund; mit gedrückter Alt-Taste bewegen Sie frei.',

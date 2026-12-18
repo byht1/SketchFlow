@@ -26,6 +26,7 @@ export const FEATURES: readonly ContentItem[] = [
     title: 'featureRecognitionTitle',
     text: 'featureRecognitionText',
   },
+  { id: 'sketch', icon: 'pen', title: 'featureSketchTitle', text: 'featureSketchText' },
   { id: 'layout', icon: 'align', title: 'featureLayoutTitle', text: 'featureLayoutText' },
   { id: 'ports', icon: 'ports', title: 'featurePortsTitle', text: 'featurePortsText' },
   { id: 'guides', icon: 'guides', title: 'featureGuidesTitle', text: 'featureGuidesText' },
