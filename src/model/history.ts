@@ -43,3 +43,16 @@ export function redo(h: History): History {
     future: h.future.slice(1),
   };
 }
+
+/**
+ * Change diagram settings (direction, auto layout) without a history entry: the
+ * patch goes into every snapshot, so undo/redo never flips a setting back. Returns
+ * `h` unchanged if nothing differs.
+ */
+export function setSettings(h: History, patch: Partial<Diagram['settings']>): History {
+  const cur = h.present.settings;
+  const keys = Object.keys(patch) as (keyof Diagram['settings'])[];
+  if (keys.every((k) => patch[k] === undefined || patch[k] === cur[k])) return h;
+  const apply = (d: Diagram): Diagram => ({ ...d, settings: { ...d.settings, ...patch } });
+  return { past: h.past.map(apply), present: apply(h.present), future: h.future.map(apply) };
+}

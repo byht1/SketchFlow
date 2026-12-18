@@ -8,6 +8,7 @@ import {
   createHistory,
   push,
   redo,
+  setSettings,
   undo,
 } from '../../src/model/history';
 
@@ -67,5 +68,28 @@ describe('History', () => {
     expect(h.past).toEqual([]);
     undo(h2);
     expect(h2.past).toHaveLength(1);
+  });
+});
+
+describe('setSettings', () => {
+  const d0 = emptyDiagram();
+  const h = push(push(createHistory(d0), step(d0, 1)), step(step(d0, 1), 2));
+  const withFuture = undo(h);
+
+  it('changes the settings of every snapshot without a new entry', () => {
+    const next = setSettings(withFuture, { direction: 'RIGHT' });
+    expect(next.past).toHaveLength(withFuture.past.length);
+    expect(next.future).toHaveLength(1);
+    for (const d of [...next.past, next.present, ...next.future])
+      expect(d.settings).toEqual({ direction: 'RIGHT', autoLayout: false });
+    // Undo and redo keep the new setting.
+    expect(undo(next).present.settings.direction).toBe('RIGHT');
+    expect(redo(next).present.settings.direction).toBe('RIGHT');
+    expect(next.present.freeStrokes).toBe(withFuture.present.freeStrokes);
+  });
+
+  it('returns the same history when nothing changes', () => {
+    expect(setSettings(h, { direction: 'DOWN' })).toBe(h);
+    expect(setSettings(h, {})).toBe(h);
   });
 });
