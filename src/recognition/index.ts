@@ -1,0 +1,7 @@
+export type { Recognition, RecognitionLabel, Recognizer, ShapeKind } from './types.ts';
+export { MIN_CONFIDENCE } from './types.ts';
+export { HeuristicRecognizer, THRESHOLDS, fitClosedShapes } from './heuristic.ts';
+export type { ShapeFit } from './heuristic.ts';
+export { combineArrow, COMBINE_DISTANCE, COMBINE_WINDOW_MS } from './combine.ts';
+export type { RecentLine } from './combine.ts';
+export { labelOf } from './label.ts';
