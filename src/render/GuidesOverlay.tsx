@@ -5,7 +5,7 @@ import type { Axis, GapSegment, SnapGuides } from '../ui/guides.ts';
 const TICK = 4;
 const MARK = 3;
 /** Distance of a same-size dimension line from its box (px). */
-const SIZE_OFFSET = 10;
+const SIZE_OFFSET = 16;
 
 /** Point on an axis line: `along` on the axis, `across` perpendicular to it. */
 const pt = (axis: Axis, along: number, across: number) =>
@@ -64,15 +64,17 @@ export function GuidesOverlay({ guides }: { guides: SnapGuides | null }) {
             className="sf-guide-line"
             d={`M${pt(g.axis, g.pos, g.from)} L${pt(g.axis, g.pos, g.to)}`}
           />
-          <path
-            className="sf-guide-mark"
-            d={g.marks
-              .map((m) => {
-                const [x, y] = g.axis === 'x' ? [g.pos, m] : [m, g.pos];
-                return `M${x - MARK} ${y - MARK} L${x + MARK} ${y + MARK} M${x - MARK} ${y + MARK} L${x + MARK} ${y - MARK}`;
-              })
-              .join(' ')}
-          />
+          {g.marks.length > 0 && (
+            <path
+              className="sf-guide-mark"
+              d={g.marks
+                .map((m) => {
+                  const [x, y] = g.axis === 'x' ? [g.pos, m] : [m, g.pos];
+                  return `M${x - MARK} ${y - MARK} L${x + MARK} ${y + MARK} M${x - MARK} ${y + MARK} L${x + MARK} ${y - MARK}`;
+                })
+                .join(' ')}
+            />
+          )}
         </g>
       ))}
       {guides.spacings.map((s, i) => (

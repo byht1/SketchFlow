@@ -30,8 +30,8 @@ export type Axis = 'x' | 'y';
 
 /**
  * A guide line. For axis `x` it is the vertical line x = `pos` from y = `from`
- * to y = `to`; `marks` are the y of the alignment points on it (corners on an
- * edge line, centers on a center line). Axis `y` swaps x and y.
+ * to y = `to`; `marks` are the y of the aligned corners on it (none on a center
+ * line). Axis `y` swaps x and y.
  */
 export interface Guide {
   axis: Axis;
@@ -116,7 +116,6 @@ const span = (r: Rect, axis: Axis): Span =>
     : { lo: r.y, hi: r.y + r.height, plo: r.x, phi: r.x + r.width };
 
 const mid = (s: Span) => (s.lo + s.hi) / 2;
-const pmid = (s: Span) => (s.plo + s.phi) / 2;
 const size = (s: Span) => s.hi - s.lo;
 const overlapsAcross = (a: Span, b: Span) => a.plo < b.phi && a.phi > b.plo;
 
@@ -207,12 +206,11 @@ function alignGuides(
   movingLines: readonly LineName[],
 ): Guide[] {
   const found = new Map<number, { pos: number; from: number; to: number; marks: Set<number> }>();
+  // Corners on an edge line; a center line has none (they would sit on the labels).
   const markOf = (s: Span, l: LineName, into: Set<number>) => {
-    if (l === 'mid') into.add(pmid(s));
-    else {
-      into.add(s.plo);
-      into.add(s.phi);
-    }
+    if (l === 'mid') return;
+    into.add(s.plo);
+    into.add(s.phi);
   };
   for (const ml of movingLines) {
     const pos = lineAt(m, ml);

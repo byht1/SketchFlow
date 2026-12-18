@@ -23,12 +23,12 @@ describe('snapMove: lines', () => {
     expect(g.marks).toEqual([100, 150, 300, 350]);
   });
 
-  it('snaps center to center (marks at the centers)', () => {
+  it('snaps center to center (no marks on a center line: they would cover labels)', () => {
     // Different widths: only the centers can meet.
     const s = snapMove(r(203, 300, 40, 40), [r(170, 100, 100, 50)]);
     expect(s.dx).toBe(-3);
     const g = s.guides.guides.find((x) => x.axis === 'x' && x.pos === 220)!;
-    expect(g.marks).toEqual([125, 320]);
+    expect(g).toMatchObject({ from: 100, to: 340, marks: [] });
   });
 
   it('snaps right to left (edge adjacency)', () => {
