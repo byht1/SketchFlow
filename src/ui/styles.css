@@ -66,6 +66,12 @@ body,
   font-size: 13px;
 }
 
+.sf-free-text {
+  fill: var(--sf-ink);
+  font-size: 14px;
+  user-select: none;
+}
+
 .sf-edge-label rect {
   fill: var(--sf-bg);
   fill-opacity: 0.92;

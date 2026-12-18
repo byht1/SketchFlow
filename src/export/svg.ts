@@ -1,17 +1,20 @@
 /**
  * Standalone SVG export: one string with inline presentation attributes (no
  * external CSS), a white background and a viewBox fitted to the content. Labels
- * are laid out exactly like on the canvas (see render/labels.ts).
+ * are laid out exactly like on the canvas (see render/labels.ts). Explicit
+ * element colours are used as they are; auto colours use the light SVG_COLORS.
  */
 import { boundingBox } from '../geometry/rect.ts';
 import type { Rect, Vec } from '../geometry/types.ts';
-import type { Diagram, DiagramNode } from '../model/types.ts';
+import { FREE_TEXT_FONT_SIZE, freeTextBox, freeTextLines } from '../model/freeText.ts';
+import type { Diagram, DiagramNode, FreeText } from '../model/types.ts';
 import { edgePolyline } from '../render/edgeGeometry.ts';
 import { edgeLabelBox, nodeLabelLayout } from '../render/labels.ts';
+import { arrowColors, markerId, nodePaint } from '../render/paint.ts';
 import { smoothPath } from '../render/paths.ts';
 import { shapeSvg } from '../render/shapeSvg.ts';
 import type { SvgElement } from '../render/shapeSvg.ts';
-import { EDGE_FONT_SIZE, FONT_FAMILY, FONT_SIZE } from '../shared/text.ts';
+import { EDGE_FONT_SIZE, FONT_FAMILY, FONT_SIZE, LINE_HEIGHT } from '../shared/text.ts';
 import { escapeXml, fmt } from './xml.ts';
 
 export const SVG_COLORS = {
@@ -38,7 +41,7 @@ const union = (rects: readonly Rect[]): Rect | null => {
   return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
 };
 
-/** Bounding box of everything drawn (nodes, edges, labels, free strokes); null if empty. */
+/** Bounding box of everything drawn (nodes, edges, labels, free strokes, free texts); null if empty. */
 export function contentBounds(d: Diagram): Rect | null {
   const rects: Rect[] = Object.values(d.nodes).map((n) => n.bounds);
   for (const e of Object.values(d.edges)) {
@@ -48,6 +51,7 @@ export function contentBounds(d: Diagram): Rect | null {
   }
   for (const s of Object.values(d.freeStrokes))
     if (s.points.length > 0) rects.push(boundingBox(s.points));
+  for (const t of Object.values(d.texts)) rects.push(freeTextBox(t));
   return union(rects);
 }
 
@@ -58,13 +62,28 @@ const element = (el: SvgElement, paint: string): string =>
 
 function nodeShape(n: DiagramNode): string {
   const { body, detail } = shapeSvg(n.shape, n.bounds);
-  const stroke = `stroke="${SVG_COLORS.ink}" stroke-width="2"`;
-  const out = element(body, `fill="${SVG_COLORS.nodeFill}" ${stroke}`);
+  const paint = nodePaint(n);
+  const stroke = `stroke="${paint.stroke ?? SVG_COLORS.ink}" stroke-width="2"`;
+  const out = element(body, `fill="${paint.fill ?? SVG_COLORS.nodeFill}" ${stroke}`);
   return detail ? `${out}\n${element(detail, `fill="none" ${stroke}`)}` : out;
 }
 
-const textAttrs = (size: number) =>
-  `font-family="${escapeXml(FONT_FAMILY)}" font-size="${size}" fill="${SVG_COLORS.ink}" text-anchor="middle"`;
+const textAttrs = (size: number, color: string = SVG_COLORS.ink) =>
+  `font-family="${escapeXml(FONT_FAMILY)}" font-size="${size}" fill="${color}" text-anchor="middle"`;
+
+const marker = (id: string, color: string) =>
+  `<marker id="${id}" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L10.5 6 L1 10.5 Z" fill="${color}"/></marker>`;
+
+function freeText(t: FreeText): string {
+  const box = freeTextBox(t);
+  const spans = freeTextLines(t)
+    .map(
+      (line, i) =>
+        `<tspan x="${fmt(t.position.x)}" y="${fmt(box.y + (i + 0.5) * LINE_HEIGHT)}" dy="0.35em">${escapeXml(line)}</tspan>`,
+    )
+    .join('');
+  return `<text ${textAttrs(FREE_TEXT_FONT_SIZE, t.style?.text)} xml:space="preserve">${spans}</text>`;
+}
 
 function nodeLabel(n: DiagramNode): string {
   const l = nodeLabelLayout(n);
@@ -76,7 +95,7 @@ function nodeLabel(n: DiagramNode): string {
         `<tspan x="${fmt(l.x)}" y="${fmt(l.firstY + i * l.lineHeight)}" dy="0.35em">${escapeXml(line)}</tspan>`,
     )
     .join('');
-  return `<text ${textAttrs(FONT_SIZE)} xml:space="preserve">${spans}</text>`;
+  return `<text ${textAttrs(FONT_SIZE, nodePaint(n).text)} xml:space="preserve">${spans}</text>`;
 }
 
 export interface SvgDocument {
@@ -100,21 +119,27 @@ export function svgDocument(d: Diagram, padding = SVG_PADDING): SvgDocument {
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${vb.width}" height="${vb.height}" viewBox="${vb.x} ${vb.y} ${vb.width} ${vb.height}">`,
   );
-  out.push(
-    `<defs><marker id="${ARROW_ID}" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L10.5 6 L1 10.5 Z" fill="${SVG_COLORS.ink}"/></marker></defs>`,
-  );
+  // One arrowhead marker per edge colour: markers cannot inherit the line colour everywhere.
+  const markers = [
+    marker(ARROW_ID, SVG_COLORS.ink),
+    ...arrowColors(d).map((c) => marker(markerId(ARROW_ID, c), c)),
+  ];
+  out.push(`<defs>${markers.join('')}</defs>`);
   out.push(
     `<rect x="${vb.x}" y="${vb.y}" width="${vb.width}" height="${vb.height}" fill="${SVG_COLORS.background}"/>`,
   );
   const line = 'fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
   out.push('<g>');
   for (const s of Object.values(d.freeStrokes))
-    out.push(`<path d="${smoothPath(s.points)}" ${line} stroke="${SVG_COLORS.inkSoft}"/>`);
+    out.push(
+      `<path d="${smoothPath(s.points)}" ${line} stroke="${s.style?.stroke ?? SVG_COLORS.inkSoft}"/>`,
+    );
   out.push('</g><g>');
   for (const e of Object.values(d.edges)) {
-    const marker = e.directed ? ` marker-end="url(#${ARROW_ID})"` : '';
+    const color = e.style?.stroke;
+    const end = e.directed ? ` marker-end="url(#${markerId(ARROW_ID, color)})"` : '';
     out.push(
-      `<path d="${polylinePath(edgePolyline(d, e))}" ${line} stroke="${SVG_COLORS.ink}"${marker}/>`,
+      `<path d="${polylinePath(edgePolyline(d, e))}" ${line} stroke="${color ?? SVG_COLORS.ink}"${end}/>`,
     );
   }
   out.push('</g><g>');
@@ -128,9 +153,10 @@ export function svgDocument(d: Diagram, padding = SVG_PADDING): SvgDocument {
       `<rect x="${fmt(box.x)}" y="${fmt(box.y)}" width="${fmt(box.width)}" height="${fmt(box.height)}" rx="4" fill="${SVG_COLORS.background}" fill-opacity="0.92"/>`,
     );
     out.push(
-      `<text x="${fmt(box.center.x)}" y="${fmt(box.center.y)}" dy="0.35em" ${textAttrs(EDGE_FONT_SIZE)} xml:space="preserve">${escapeXml(e.label.trim())}</text>`,
+      `<text x="${fmt(box.center.x)}" y="${fmt(box.center.y)}" dy="0.35em" ${textAttrs(EDGE_FONT_SIZE, e.style?.text)} xml:space="preserve">${escapeXml(e.label.trim())}</text>`,
     );
   }
+  for (const t of Object.values(d.texts)) out.push(freeText(t));
   out.push('</g>');
   out.push('</svg>');
   return { svg: `${out.filter((s) => s !== '').join('\n')}\n`, width: vb.width, height: vb.height };

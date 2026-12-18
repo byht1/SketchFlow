@@ -1,3 +1,4 @@
+import { freeTextBox } from '../model/freeText.ts';
 import type { ElementIds } from '../model/selection.ts';
 import type { Diagram } from '../model/types.ts';
 import { edgePolyline } from './edgeGeometry.ts';
@@ -28,6 +29,22 @@ export function SelectionOverlay({
       {selection.strokeIds.map((id) => {
         const s = diagram.freeStrokes[id];
         return s ? <path key={id} className="sf-selected-line" d={smoothPath(s.points)} /> : null;
+      })}
+      {selection.textIds.map((id) => {
+        const t = diagram.texts[id];
+        if (!t) return null;
+        const b = freeTextBox(t);
+        return (
+          <rect
+            key={id}
+            className="sf-selected-frame"
+            x={b.x - FRAME_GAP}
+            y={b.y - FRAME_GAP}
+            width={b.width + FRAME_GAP * 2}
+            height={b.height + FRAME_GAP * 2}
+            rx={4}
+          />
+        );
       })}
       {selection.nodeIds.map((id) => {
         const n = diagram.nodes[id];

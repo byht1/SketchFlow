@@ -11,6 +11,9 @@
  *   `edgeStyle=orthogonalEdgeStyle`.
  * - Free strokes become unconnected, curved line cells (no arrow): draw.io has no
  *   freehand shape, and an edge cell with points is how it stores polylines.
+ * - Free texts become `text` cells (no border, no fill).
+ * - Explicit colours become `strokeColor`, `fillColor` and `fontColor`; auto
+ *   colours are left to draw.io's defaults (dark on white).
  * - Labels use `html=1`, so they are HTML-escaped first (line breaks → `<br>`),
  *   then XML-escaped.
  */
@@ -18,7 +21,9 @@ import { pathLength, resample } from '../geometry/path.ts';
 import type { Vec } from '../geometry/types.ts';
 import { cylinderCap, parallelogramSlant } from '../model/shapeOutline.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
-import type { Diagram, DiagramEdge, DiagramNode } from '../model/types.ts';
+import { freeTextBox } from '../model/freeText.ts';
+import type { Diagram, DiagramEdge, DiagramNode, FreeText } from '../model/types.ts';
+import { nodePaint } from '../render/paint.ts';
 import { escapeXml, fmt } from './xml.ts';
 
 /** Native draw.io style per shape kind (size-dependent parts are added in `vertexStyle`). */
@@ -60,7 +65,8 @@ export const htmlLabel = (label: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/\n/g, '<br>');
 
-const cellId = (type: 'node' | 'edge' | 'stroke', id: string) => escapeXml(`${type}-${id}`);
+const cellId = (type: 'node' | 'edge' | 'stroke' | 'text', id: string) =>
+  escapeXml(`${type}-${id}`);
 
 const point = (p: Vec, as?: string): string =>
   `<mxPoint x="${fmt(p.x)}" y="${fmt(p.y)}"${as ? ` as="${as}"` : ''}/>`;
@@ -85,10 +91,16 @@ export function sideFraction(n: DiagramNode, p: Vec): { x: number; y: number } |
   };
 }
 
+/** draw.io colour keys for the explicit colours (auto colours are left to draw.io). */
+const colorStyle = (c: { stroke?: string; fill?: string; text?: string }): string =>
+  (c.stroke ? `strokeColor=${c.stroke};` : '') +
+  (c.fill ? `fillColor=${c.fill};` : '') +
+  (c.text ? `fontColor=${c.text};` : '');
+
 function vertex(n: DiagramNode): string {
   const { x, y, width, height } = n.bounds;
   return (
-    `<mxCell id="${cellId('node', n.id)}" value="${escapeXml(htmlLabel(n.label))}" style="${vertexStyle(n)}" vertex="1" parent="1">` +
+    `<mxCell id="${cellId('node', n.id)}" value="${escapeXml(htmlLabel(n.label))}" style="${vertexStyle(n)}${colorStyle(nodePaint(n))}" vertex="1" parent="1">` +
     `<mxGeometry x="${fmt(x)}" y="${fmt(y)}" width="${fmt(width)}" height="${fmt(height)}" as="geometry"/></mxCell>`
   );
 }
@@ -114,6 +126,7 @@ function edgeCell(d: Diagram, e: DiagramEdge): string {
     }
   }
   if (e.label.trim() !== '') style += 'labelBackgroundColor=#ffffff;';
+  style += colorStyle({ stroke: e.style?.stroke, text: e.style?.text });
   const attrs = [
     `id="${cellId('edge', e.id)}"`,
     `value="${escapeXml(htmlLabel(e.label))}"`,
@@ -131,7 +144,19 @@ function edgeCell(d: Diagram, e: DiagramEdge): string {
   return `<mxCell ${attrs.join(' ')}><mxGeometry relative="1" as="geometry">${geo.join('')}</mxGeometry></mxCell>`;
 }
 
-function strokeCell(id: string, raw: readonly Vec[]): string {
+/** Padding (px) around a free text's box in its draw.io cell. */
+const TEXT_PAD = 4;
+
+function textCell(t: FreeText): string {
+  const b = freeTextBox(t);
+  const style = `text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;${colorStyle({ text: t.style?.text })}`;
+  return (
+    `<mxCell id="${cellId('text', t.id)}" value="${escapeXml(htmlLabel(t.text))}" style="${style}" vertex="1" parent="1">` +
+    `<mxGeometry x="${fmt(b.x - TEXT_PAD)}" y="${fmt(b.y - TEXT_PAD)}" width="${fmt(b.width + 2 * TEXT_PAD)}" height="${fmt(b.height + 2 * TEXT_PAD)}" as="geometry"/></mxCell>`
+  );
+}
+
+function strokeCell(id: string, raw: readonly Vec[], color = '#52606d'): string {
   const count = Math.min(MAX_STROKE_POINTS, Math.max(2, Math.round(pathLength(raw) / 12)));
   const pts = raw.length > count ? resample(raw, count) : [...raw];
   const first = pts[0]!;
@@ -140,7 +165,7 @@ function strokeCell(id: string, raw: readonly Vec[]): string {
   const arr =
     inner.length > 0 ? `<Array as="points">${inner.map((p) => point(p)).join('')}</Array>` : '';
   return (
-    `<mxCell id="${cellId('stroke', id)}" value="" style="endArrow=none;html=1;curved=1;strokeColor=#52606d;" edge="1" parent="1">` +
+    `<mxCell id="${cellId('stroke', id)}" value="" style="endArrow=none;html=1;curved=1;strokeColor=${color};" edge="1" parent="1">` +
     `<mxGeometry relative="1" as="geometry">${point(first, 'sourcePoint')}${point(last, 'targetPoint')}${arr}</mxGeometry></mxCell>`
   );
 }
@@ -151,7 +176,8 @@ export function toDrawio(d: Diagram): string {
   for (const n of Object.values(d.nodes)) cells.push(vertex(n));
   for (const e of Object.values(d.edges)) cells.push(edgeCell(d, e));
   for (const s of Object.values(d.freeStrokes))
-    if (s.points.length > 0) cells.push(strokeCell(s.id, s.points));
+    if (s.points.length > 0) cells.push(strokeCell(s.id, s.points, s.style?.stroke));
+  for (const t of Object.values(d.texts)) cells.push(textCell(t));
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<mxfile host="SketchFlow" type="device">',

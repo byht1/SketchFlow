@@ -10,13 +10,16 @@
  *   force a round node. Mermaid's rounded box is the closest match for the pill,
  *   so every kind keeps a distinct syntax.
  * - Edges: `-->` for arrows, `---` for lines, labels as `-->|"…"|`.
- * - Edges not bound to two nodes, and free strokes, cannot be expressed; they are
- *   skipped and counted in a `%%` comment.
+ * - Edges not bound to two nodes, free strokes and free texts cannot be
+ *   expressed; they are skipped and counted in a `%%` comment.
+ * - Explicit colours: `style n1 stroke:…,fill:…,color:…` per node and
+ *   `linkStyle <index> stroke:…,color:…` per edge (index in output order).
  * - Text is always quoted; `"`, `#`, `&`, `<`, `>`, `|` become Mermaid entity codes and
  *   line breaks become `<br>`.
  */
 import { nodeCenter } from '../model/shapeGeometry.ts';
-import type { Diagram, DiagramNode } from '../model/types.ts';
+import type { Diagram, DiagramNode, EdgeStyle } from '../model/types.ts';
+import { nodePaint } from '../render/paint.ts';
 
 /** Text inside a quoted Mermaid label. Empty labels become a single space. */
 export function mermaidText(label: string): string {
@@ -66,7 +69,7 @@ export function toMermaid(d: Diagram): string {
   for (const n of ordered) lines.push(nodeLine(ids.get(n.id)!, n));
 
   let skippedEdges = 0;
-  const edgeLines: { key: [number, number]; text: string }[] = [];
+  const edgeLines: { key: [number, number]; text: string; style?: EdgeStyle }[] = [];
   for (const e of Object.values(d.edges)) {
     const s = e.source.nodeId === null ? undefined : ids.get(e.source.nodeId);
     const t = e.target.nodeId === null ? undefined : ids.get(e.target.nodeId);
@@ -79,15 +82,35 @@ export function toMermaid(d: Diagram): string {
     edgeLines.push({
       key: [Number(s.slice(1)), Number(t.slice(1))],
       text: `  ${s} ${arrow}${label} ${t}`,
+      style: e.style,
     });
   }
   edgeLines.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
   lines.push(...edgeLines.map((l) => l.text));
 
+  // Colours: `style` per node, `linkStyle` by the edge's index in the output order.
+  for (const n of ordered) {
+    const p = nodePaint(n);
+    const parts = [
+      p.stroke && `stroke:${p.stroke}`,
+      p.fill && `fill:${p.fill}`,
+      p.text && `color:${p.text}`,
+    ].filter(Boolean);
+    if (parts.length > 0) lines.push(`  style ${ids.get(n.id)!} ${parts.join(',')}`);
+  }
+  edgeLines.forEach(({ style }, i) => {
+    const parts = [style?.stroke && `stroke:${style.stroke}`, style?.text && `color:${style.text}`];
+    const css = parts.filter(Boolean).join(',');
+    if (css) lines.push(`  linkStyle ${i} ${css}`);
+  });
+
   const skippedStrokes = Object.keys(d.freeStrokes).length;
-  if (skippedEdges + skippedStrokes > 0)
+  const skippedTexts = Object.keys(d.texts).length;
+  if (skippedEdges + skippedStrokes + skippedTexts > 0) {
+    const texts = skippedTexts > 0 ? `, ${skippedTexts} free text(s)` : '';
     lines.push(
-      `  %% skipped: ${skippedEdges} unconnected edge(s), ${skippedStrokes} free stroke(s)`,
+      `  %% skipped: ${skippedEdges} unconnected edge(s), ${skippedStrokes} free stroke(s)${texts}`,
     );
+  }
   return `${lines.join('\n')}\n`;
 }
