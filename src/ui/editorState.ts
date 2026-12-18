@@ -3,16 +3,18 @@
  * layouts and file loads. Kept out of React so the history rules are unit-tested.
  */
 import type { Stroke } from '../input/types.ts';
-import { emptyDiagram } from '../model/diagram.ts';
+import { addFreeStroke, createPendingStroke, emptyDiagram } from '../model/diagram.ts';
 import { amend, createHistory, push, setSettings } from '../model/history.ts';
 import type { History } from '../model/history.ts';
 import { setLabel } from '../model/label.ts';
 import { emptySelection, pruneSelection } from '../model/selection.ts';
 import type { ElementIds, ElementRef } from '../model/selection.ts';
 import type { Diagram } from '../model/types.ts';
-import type { Recognition } from '../recognition/types.ts';
+import type { Recognition, Recognizer } from '../recognition/types.ts';
 import { commitStroke, initialCommitState } from './commitStroke.ts';
 import type { CommitState } from './commitStroke.ts';
+import { formatPending } from './formatPending.ts';
+import type { FormatUnit } from './formatPending.ts';
 
 export interface EditorState {
   history: History;
@@ -65,6 +67,32 @@ export function applyStroke(s: EditorState, stroke: Stroke, recognition: Recogni
   const r = commitStroke(s.history.present, s.commit, stroke, recognition);
   const history = push(s.history, r.diagram);
   return { ...s, history, commit: r.state, autoBase: history.present };
+}
+
+const round1 = (v: number): number => Math.round(v * 10) / 10;
+
+/**
+ * A raw stroke kept for later formatting (Sketch mode, or a recognition delay):
+ * one history entry, no automatic layout.
+ */
+export function applyPendingStroke(s: EditorState, stroke: Stroke): EditorState {
+  const points = stroke.points.map((p) => ({ x: round1(p.x), y: round1(p.y) }));
+  return applyEdit(s, addFreeStroke(s.history.present, createPendingStroke(points)));
+}
+
+/**
+ * Format all pending strokes (see formatPending) as one history entry: undo
+ * brings the raw sketch back exactly. A layout of the result started with
+ * `auto` folds into the same entry. Nothing pending: `s` unchanged.
+ */
+export function applyFormat(
+  s: EditorState,
+  recognizer: Recognizer,
+): { state: EditorState; units: FormatUnit[] } {
+  const r = formatPending(s.history.present, recognizer);
+  const out = applyEdit(s, r.diagram);
+  if (out === s) return { state: s, units: [] };
+  return { state: { ...out, autoBase: out.history.present }, units: r.units };
 }
 
 /**

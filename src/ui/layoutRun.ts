@@ -1,7 +1,11 @@
 /** Pure rules for running a layout from the UI. */
 import type { Diagram } from '../model/types.ts';
 
-/** Debounce (ms) between the last recognized stroke and an automatic layout. */
+/**
+ * Default debounce (ms) between the last recognized stroke and an automatic
+ * layout. The user can choose a longer one ("Auto-align after pause", see
+ * formatPreferences.ts).
+ */
 export const AUTO_LAYOUT_DELAY_MS = 600;
 
 export type LayoutOutcome = 'apply' | 'stale' | 'noop';
