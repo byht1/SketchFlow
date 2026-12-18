@@ -4,6 +4,7 @@ import { canRedo, canUndo, redo, undo } from '../../src/model';
 import type { Diagram } from '../../src/model';
 import type { Recognition } from '../../src/recognition';
 import {
+  applyAutoEdit,
   applyEdit,
   applyLabel,
   applyLayout,
@@ -78,6 +79,21 @@ describe('auto layout folds into the stroke entry', () => {
   it('folds an auto layout into a label edit', () => {
     const d = diagram([node('a', 'rectangle', 0, 0)]);
     const s1 = applyLabel(createEditorState(d), { type: 'node', id: 'a' }, 'Start');
+    expect(s1.history.past).toHaveLength(1);
+    const started = s1.history.present;
+    const s2 = applyLayout(s1, started, fakeLayout(started), true);
+    expect(s2.history.past).toHaveLength(1);
+    expect(travel(s2, undo).history.present).toBe(d);
+  });
+
+  it('folds an auto layout into a placed shape (applyAutoEdit)', () => {
+    const d = diagram([node('a', 'rectangle', 0, 0)]);
+    const s0 = createEditorState(d);
+    expect(applyAutoEdit(s0, d)).toBe(s0);
+    const s1 = applyAutoEdit(
+      s0,
+      diagram([node('a', 'rectangle', 0, 0), node('b', 'cylinder', 0, 200)]),
+    );
     expect(s1.history.past).toHaveLength(1);
     const started = s1.history.present;
     const s2 = applyLayout(s1, started, fakeLayout(started), true);

@@ -67,6 +67,16 @@ export function applyStroke(s: EditorState, stroke: Stroke, recognition: Recogni
   return { ...s, history, commit: r.state, autoBase: history.present };
 }
 
+/**
+ * An edit that triggers an automatic layout in Auto mode (a placed shape, an
+ * arrow drawn with the Arrow tool): one history entry, and an auto layout of
+ * the result folds into it.
+ */
+export function applyAutoEdit(s: EditorState, next: Diagram): EditorState {
+  const out = applyEdit(s, next);
+  return out === s ? s : { ...out, autoBase: out.history.present };
+}
+
 /** Set a node or edge label as one history entry; a no-op adds nothing. */
 export function applyLabel(s: EditorState, ref: ElementRef, text: string): EditorState {
   const next = applyEdit(s, setLabel(s.history.present, ref, text));

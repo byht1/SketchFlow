@@ -85,3 +85,54 @@ export function pointAtHalfLength(points: readonly Vec[]): Vec {
   }
   return { x: first.x, y: first.y };
 }
+
+const cross3 = (a: Vec, b: Vec, c: Vec): number =>
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+/** True if segments ab and cd cross or touch. */
+export function segmentsIntersect(a: Vec, b: Vec, c: Vec, d: Vec): boolean {
+  const d1 = cross3(c, d, a);
+  const d2 = cross3(c, d, b);
+  const d3 = cross3(a, b, c);
+  const d4 = cross3(a, b, d);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
+    return true;
+  return (
+    (d1 === 0 && pointToSegmentDistance(a, c, d) === 0) ||
+    (d2 === 0 && pointToSegmentDistance(b, c, d) === 0) ||
+    (d3 === 0 && pointToSegmentDistance(c, a, b) === 0) ||
+    (d4 === 0 && pointToSegmentDistance(d, a, b) === 0)
+  );
+}
+
+/** Shortest distance between segments ab and cd (0 if they cross). */
+export function segmentDistance(a: Vec, b: Vec, c: Vec, d: Vec): number {
+  if (segmentsIntersect(a, b, c, d)) return 0;
+  return Math.min(
+    pointToSegmentDistance(a, c, d),
+    pointToSegmentDistance(b, c, d),
+    pointToSegmentDistance(c, a, b),
+    pointToSegmentDistance(d, a, b),
+  );
+}
+
+/** Segments of a polyline; a single point gives one zero-length segment. */
+function segmentsOf(poly: readonly Vec[], closed: boolean): [Vec, Vec][] {
+  if (poly.length === 1) return [[poly[0]!, poly[0]!]];
+  const out: [Vec, Vec][] = [];
+  const n = closed ? poly.length : poly.length - 1;
+  for (let i = 0; i < n; i++) out.push([poly[i]!, poly[(i + 1) % poly.length]!]);
+  return out;
+}
+
+/** Shortest distance between two polylines (`closedB` closes the second one). */
+export function polylineDistance(a: readonly Vec[], b: readonly Vec[], closedB = false): number {
+  if (a.length === 0 || b.length === 0) return Infinity;
+  let best = Infinity;
+  for (const [p, q] of segmentsOf(a, false))
+    for (const [r, s] of segmentsOf(b, closedB)) {
+      best = Math.min(best, segmentDistance(p, q, r, s));
+      if (best === 0) return 0;
+    }
+  return best;
+}

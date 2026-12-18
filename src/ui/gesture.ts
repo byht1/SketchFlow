@@ -1,6 +1,6 @@
 /**
- * Pure pointer-gesture decisions. The pencil is the only tool, so a press is
- * disambiguated by where it starts:
+ * Pure pointer-gesture decisions for the pencil (other tools: toolGestures.ts).
+ * A pencil press is disambiguated by where it starts:
  *
  * - Press inside the inner CORE_RATIO (60%) "core" of a node → the node is grabbed:
  *   moving more than DRAG_THRESHOLD px drags it (with the selection, if the node is
@@ -18,6 +18,7 @@ import { distanceToPolyline } from '../geometry/path.ts';
 import type { Vec } from '../geometry/types.ts';
 import { emptySelection } from '../model/selection.ts';
 import type { ElementIds, ElementRef } from '../model/selection.ts';
+import { freeTextBox } from '../model/freeText.ts';
 import { containsPoint, distanceToOutline } from '../model/shapeGeometry.ts';
 import type { Diagram, DiagramNode } from '../model/types.ts';
 import { COMBINE_DISTANCE, COMBINE_WINDOW_MS } from '../recognition/combine.ts';
@@ -63,8 +64,20 @@ export function isClickStroke(points: readonly Vec[]): boolean {
   return !first || points.every((p) => !exceedsDragThreshold(first, p));
 }
 
-/** Topmost element at `p`: nodes (render on top), then edges, then free strokes. */
+/** Topmost element at `p`: free texts (render on top), nodes, edges, then free strokes. */
 export function hitTest(d: Diagram, p: Vec, tolerance = HIT_TOLERANCE): ElementRef | null {
+  const text = Object.values(d.texts)
+    .reverse()
+    .find((t) => {
+      const b = freeTextBox(t);
+      return (
+        p.x >= b.x - tolerance &&
+        p.x <= b.x + b.width + tolerance &&
+        p.y >= b.y - tolerance &&
+        p.y <= b.y + b.height + tolerance
+      );
+    });
+  if (text) return { type: 'text', id: text.id };
   const node = nodesTopFirst(d).find(
     (n) => containsPoint(n, p) || distanceToOutline(n, p) <= tolerance,
   );
@@ -101,7 +114,10 @@ export const isDoubleTap = (prev: Tap | null, cur: Tap): boolean =>
   cur.time - prev.time <= DOUBLE_TAP_MS &&
   distance(prev.p, cur.p) <= DOUBLE_TAP_DISTANCE;
 
-/** The node or edge whose label a double-click at `p` edits; null on empty canvas or a free stroke. */
+/**
+ * The node or edge whose label a double-click at `p` edits, or the free text to
+ * edit; null on empty canvas or a free stroke.
+ */
 export function labelTargetAt(d: Diagram, p: Vec): ElementRef | null {
   const hit = hitTest(d, p);
   return hit && hit.type !== 'free' ? hit : null;
