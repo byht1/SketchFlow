@@ -1,5 +1,5 @@
 /**
- * SketchFlow's own file format: `{ format: 'sketchflow', version: 3, diagram }`.
+ * SketchFlow's own file format: `{ format: 'sketchflow', version: 4, diagram }`.
  *
  * Version 2 added free text (`diagram.texts`) and colours (`style` on nodes,
  * edges, free strokes and free texts; each colour `#rrggbb`). Version 3 added
@@ -8,6 +8,9 @@
  * brings them to version 3, and `assignPorts` gives every bound end the port the
  * binding rule picks from its stored point (see `choosePort`); a layout route that
  * does not start and end at those ports is dropped (Align draws a new one).
+ * Version 4 added transparency: a colour may also be `#rrggbbaa` (stored in lower
+ * case, and only when the alpha is below `ff`). Files of versions 1 to 3 may only
+ * hold `#rrggbb`; their colours migrate unchanged.
  *
  * `deserialize` never trusts its input: it checks every field, copies only known
  * fields into fresh objects, and throws a descriptive Error on anything invalid.
@@ -18,7 +21,8 @@ import type { Vec } from '../geometry/types.ts';
 import { emptyDiagram } from '../model/diagram.ts';
 import { MAX_LABEL_LENGTH } from '../model/label.ts';
 import { PORTS, choosePort, isPort, portPoint } from '../model/ports.ts';
-import { STYLE_PROPS, parseHexColor } from '../model/style.ts';
+import { parseHexColor } from '../model/color.ts';
+import { STYLE_PROPS } from '../model/style.ts';
 import type { StyleProp } from '../model/style.ts';
 import type {
   Diagram,
@@ -33,7 +37,7 @@ import { SHAPE_KINDS } from '../model/shapeKinds.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 
 export const FILE_FORMAT = 'sketchflow';
-export const FILE_VERSION = 3;
+export const FILE_VERSION = 4;
 /** Oldest version `deserialize` still reads (and migrates). */
 export const OLDEST_FILE_VERSION = 1;
 export const FILE_EXTENSION = '.sketchflow.json';
@@ -153,23 +157,41 @@ function record<T>(
   return out;
 }
 
+/** What a file version allows in colours. */
+interface ParseOptions {
+  /** Version 3 and later: a bound edge end must have a port. */
+  requirePort: boolean;
+  /** Version 4 and later: colours may be `#rrggbbaa`. */
+  alpha: boolean;
+}
+
+const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
+
 /**
  * An element's `style`: only the properties its type supports are read, each must
- * be a `#rrggbb` colour (stored in lower case). Anything else (names, `url(...)`,
- * CSS fragments) is rejected. Undefined or empty → no style.
+ * be a `#rrggbb` colour, or `#rrggbbaa` from version 4 (stored in lower case,
+ * `#rrggbbff` as `#rrggbb`). Anything else (names, `rgba(...)`, `url(...)`, CSS
+ * fragments) is rejected. Undefined or empty → no style.
  */
 function parseStyle<P extends StyleProp>(
   v: unknown,
   path: string,
   props: readonly P[],
+  opts: ParseOptions,
 ): Partial<Record<P, string>> | undefined {
   if (v === undefined) return undefined;
   const o = obj(v, path);
   const out: Partial<Record<P, string>> = {};
   for (const p of props) {
     if (o[p] === undefined) continue;
-    const color = parseHexColor(o[p]);
-    if (color === null) fail(`${path}.${p}`, 'must be a colour like #1a2b3c');
+    const raw = o[p];
+    const color =
+      opts.alpha || (typeof raw === 'string' && OPAQUE_HEX.test(raw)) ? parseHexColor(raw) : null;
+    if (color === null)
+      fail(
+        `${path}.${p}`,
+        opts.alpha ? 'must be a colour like #1a2b3c or #1a2b3c80' : 'must be a colour like #1a2b3c',
+      );
     out[p] = color!;
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -181,7 +203,12 @@ function withStyle<T extends { style?: object }>(el: T, style: T['style'] | unde
   return el;
 }
 
-function parseNode(o: Record<string, unknown>, path: string, nodeId: string): DiagramNode {
+function parseNode(
+  o: Record<string, unknown>,
+  path: string,
+  nodeId: string,
+  opts: ParseOptions,
+): DiagramNode {
   if (!SHAPES.includes(o.shape as ShapeKind))
     fail(`${path}.shape`, `must be one of ${SHAPES.join(', ')}`);
   const b = obj(o.bounds, `${path}.bounds`);
@@ -197,7 +224,7 @@ function parseNode(o: Record<string, unknown>, path: string, nodeId: string): Di
       },
       label: label(o.label, `${path}.label`),
     },
-    parseStyle(o.style, `${path}.style`, STYLE_PROPS.node),
+    parseStyle(o.style, `${path}.style`, STYLE_PROPS.node, opts),
   );
 }
 
@@ -224,33 +251,43 @@ function parseEdge(
   o: Record<string, unknown>,
   path: string,
   edgeId: string,
-  requirePort: boolean,
+  opts: ParseOptions,
 ): DiagramEdge {
   const edge: DiagramEdge = {
     id: edgeId,
-    source: parseEnd(o.source, `${path}.source`, requirePort),
-    target: parseEnd(o.target, `${path}.target`, requirePort),
+    source: parseEnd(o.source, `${path}.source`, opts.requirePort),
+    target: parseEnd(o.target, `${path}.target`, opts.requirePort),
     directed: bool(o.directed, `${path}.directed`),
     waypoints: o.waypoints === undefined ? [] : vecs(o.waypoints, `${path}.waypoints`, 0),
     label: label(o.label, `${path}.label`),
   };
   if (o.labelPos !== undefined) edge.labelPos = vec(o.labelPos, `${path}.labelPos`);
-  return withStyle(edge, parseStyle(o.style, `${path}.style`, STYLE_PROPS.edge));
+  return withStyle(edge, parseStyle(o.style, `${path}.style`, STYLE_PROPS.edge, opts));
 }
 
-function parseStroke(o: Record<string, unknown>, path: string, strokeId: string): FreeStroke {
+function parseStroke(
+  o: Record<string, unknown>,
+  path: string,
+  strokeId: string,
+  opts: ParseOptions,
+): FreeStroke {
   return withStyle<FreeStroke>(
     { id: strokeId, points: vecs(o.points, `${path}.points`, 1) },
-    parseStyle(o.style, `${path}.style`, STYLE_PROPS.free),
+    parseStyle(o.style, `${path}.style`, STYLE_PROPS.free, opts),
   );
 }
 
-function parseText(o: Record<string, unknown>, path: string, textId: string): FreeText {
+function parseText(
+  o: Record<string, unknown>,
+  path: string,
+  textId: string,
+  opts: ParseOptions,
+): FreeText {
   const text = str(o.text, `${path}.text`, MAX_LABEL_LENGTH);
   if (text.trim() === '') fail(`${path}.text`, 'must not be empty');
   return withStyle<FreeText>(
     { id: textId, position: vec(o.position, `${path}.position`), text },
-    parseStyle(o.style, `${path}.style`, STYLE_PROPS.text),
+    parseStyle(o.style, `${path}.style`, STYLE_PROPS.text, opts),
   );
 }
 
@@ -258,10 +295,11 @@ function parseText(o: Record<string, unknown>, path: string, textId: string): Fr
  * Bring an older file up to FILE_VERSION. Version 1 had no free texts and no
  * colours, so its diagram gets `texts: {}`. Versions 1 and 2 had no ports: the
  * parser accepts bound ends without one, and `assignPorts` fills them in.
+ * Versions 1 to 3 had only opaque colours, which version 4 keeps as they are.
  */
 export function migrate(file: Record<string, unknown>): Record<string, unknown> {
   if (file.version === FILE_VERSION) return file;
-  if (file.version !== 1 && file.version !== 2) return file;
+  if (file.version !== 1 && file.version !== 2 && file.version !== 3) return file;
   const diagram =
     file.version === 1 && isObject(file.diagram) ? { ...file.diagram, texts: {} } : file.diagram;
   return { ...file, version: FILE_VERSION, diagram };
@@ -344,15 +382,16 @@ export function deserialize(json: string): Diagram {
     );
   if (!Number.isInteger(raw.version) || (raw.version as number) < OLDEST_FILE_VERSION)
     fail('version', `must be ${OLDEST_FILE_VERSION} to ${FILE_VERSION}`);
-  const requirePort = raw.version === FILE_VERSION;
+  const version = raw.version as number;
+  const opts: ParseOptions = { requirePort: version >= 3, alpha: version >= 4 };
   const file = migrate(raw);
   const d = obj(file.diagram, 'diagram');
-  const nodes = record(d.nodes, 'diagram.nodes', parseNode);
-  const edges = record(d.edges, 'diagram.edges', (o, path, edgeId) =>
-    parseEdge(o, path, edgeId, requirePort),
+  const nodes = record(d.nodes, 'diagram.nodes', (o, path, key) => parseNode(o, path, key, opts));
+  const edges = record(d.edges, 'diagram.edges', (o, path, key) => parseEdge(o, path, key, opts));
+  const freeStrokes = record(d.freeStrokes, 'diagram.freeStrokes', (o, path, key) =>
+    parseStroke(o, path, key, opts),
   );
-  const freeStrokes = record(d.freeStrokes, 'diagram.freeStrokes', parseStroke);
-  const texts = record(d.texts, 'diagram.texts', parseText);
+  const texts = record(d.texts, 'diagram.texts', (o, path, key) => parseText(o, path, key, opts));
   // Unbind ends that point at missing nodes (they lose their port too).
   for (const e of Object.values(edges)) {
     for (const end of [e.source, e.target])

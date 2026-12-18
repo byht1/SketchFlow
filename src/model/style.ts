@@ -1,8 +1,10 @@
 /**
- * Element colours. A style property is either an explicit `#rrggbb` colour or
- * missing ("auto": the theme decides). Pure; every op returns the same diagram
+ * Element colours. A style property is either an explicit colour (`#rrggbb`, or
+ * `#rrggbbaa` when it is semi-transparent; see color.ts) or missing ("auto": the
+ * theme decides). Pure; every op returns the same diagram
  * object when nothing changes, so History skips it.
  */
+import { composite, parseHexColor } from './color.ts';
 import type { ElementIds, ElementType } from './selection.ts';
 import type { Diagram } from './types.ts';
 
@@ -19,11 +21,7 @@ export const STYLE_PROPS: Record<ElementType, readonly StyleProp[]> = {
   text: ['text'],
 };
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-/** `v` as a lower-case `#rrggbb` colour, or null if it is anything else. */
-export const parseHexColor = (v: unknown): string | null =>
-  typeof v === 'string' && HEX_COLOR.test(v) ? v.toLowerCase() : null;
+export { parseHexColor };
 
 type Styled = { style?: Partial<Record<StyleProp, string>> };
 
@@ -115,7 +113,7 @@ const channel = (hex: string, i: number): number => {
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-/** WCAG relative luminance of a `#rrggbb` colour. */
+/** WCAG relative luminance of a `#rrggbb` colour (an alpha part is ignored). */
 export const luminance = (hex: string): number =>
   0.2126 * channel(hex, 0) + 0.7152 * channel(hex, 1) + 0.0722 * channel(hex, 2);
 
@@ -125,6 +123,12 @@ export function contrastRatio(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-/** The more readable of DARK_TEXT and LIGHT_TEXT on `fill`. */
-export const readableTextOn = (fill: string): string =>
-  contrastRatio(DARK_TEXT, fill) >= contrastRatio(LIGHT_TEXT, fill) ? DARK_TEXT : LIGHT_TEXT;
+/**
+ * The more readable of DARK_TEXT and LIGHT_TEXT on `fill`. A semi-transparent
+ * fill is first painted over `under` (the canvas background of the theme, or
+ * white in exports), because that is the colour the text really sits on.
+ */
+export function readableTextOn(fill: string, under = '#ffffff'): string {
+  const seen = composite(fill, under);
+  return contrastRatio(DARK_TEXT, seen) >= contrastRatio(LIGHT_TEXT, seen) ? DARK_TEXT : LIGHT_TEXT;
+}

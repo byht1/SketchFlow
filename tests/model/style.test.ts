@@ -28,10 +28,26 @@ function sample(): Diagram {
 }
 
 describe('parseHexColor', () => {
-  it('accepts #rrggbb only, in lower case', () => {
+  it('accepts #rrggbb and #rrggbbaa only, in lower case', () => {
     expect(parseHexColor('#A1b2C3')).toBe('#a1b2c3');
-    for (const bad of ['red', '#abc', 'url(#x)', '#aabbcc;x', '', null, 3])
+    expect(parseHexColor('#A1b2C380')).toBe('#a1b2c380');
+    for (const bad of [
+      'red',
+      '#abc',
+      '#abcd',
+      'url(#x)',
+      '#aabbcc;x',
+      'rgba(0,0,0,0.5)',
+      'a1b2c3',
+      '',
+      null,
+      3,
+    ])
       expect(parseHexColor(bad)).toBeNull();
+  });
+
+  it('normalizes a fully opaque #rrggbbff to #rrggbb', () => {
+    expect(parseHexColor('#A1B2C3FF')).toBe('#a1b2c3');
   });
 });
 
@@ -104,6 +120,12 @@ describe('readableTextOn', () => {
   it('picks dark text on a light fill and light text on a dark one', () => {
     expect(readableTextOn('#fff3bf')).toBe('#1f2933');
     expect(readableTextOn('#1f2228')).toBe('#f5f7fa');
+    // A semi-transparent dark fill: over white it is a light grey, over the dark canvas dark.
+    expect(readableTextOn('#1f222833')).toBe('#1f2933');
+    expect(readableTextOn('#1f222833', '#16181d')).toBe('#f5f7fa');
+    // A pale fill at 20 % over the dark canvas is still dark: light text.
+    expect(readableTextOn('#fff3bf33', '#16181d')).toBe('#f5f7fa');
+    expect(readableTextOn('#fff3bf33')).toBe('#1f2933');
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });
 });

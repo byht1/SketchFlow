@@ -71,8 +71,8 @@ describe('deserialize rejects invalid input', () => {
       () => JSON.stringify({ format: 'drawio', version: 1, diagram: {} }),
       /format/,
     ],
-    ['a newer version', () => wrap({}, { version: 4 }), /Unsupported SketchFlow file version 4/],
-    ['a bad version', () => wrap({}, { version: '1' }), /version must be 1 to 3/],
+    ['a newer version', () => wrap({}, { version: 5 }), /Unsupported SketchFlow file version 5/],
+    ['a bad version', () => wrap({}, { version: '1' }), /version must be 1 to 4/],
     [
       'a missing diagram',
       () => JSON.stringify({ format: 'sketchflow', version: 1 }),
