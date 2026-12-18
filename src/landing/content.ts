@@ -28,6 +28,7 @@ export const FEATURES: readonly ContentItem[] = [
   },
   { id: 'layout', icon: 'align', title: 'featureLayoutTitle', text: 'featureLayoutText' },
   { id: 'ports', icon: 'ports', title: 'featurePortsTitle', text: 'featurePortsText' },
+  { id: 'guides', icon: 'guides', title: 'featureGuidesTitle', text: 'featureGuidesText' },
   { id: 'tools', icon: 'cursor', title: 'featureToolsTitle', text: 'featureToolsText' },
   { id: 'colors', icon: 'palette', title: 'featureColorsTitle', text: 'featureColorsText' },
   { id: 'history', icon: 'history', title: 'featureHistoryTitle', text: 'featureHistoryText' },
