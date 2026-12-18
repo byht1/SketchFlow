@@ -43,8 +43,13 @@ orthogonal arrows, with a smooth animation.
 - **Colours**: select elements and set the line, fill and text colour. Each has
   _Auto_ (follows the theme), 8 presets that read well in both themes, and a
   custom colour. Every export keeps the colours.
-- Arrows bind to the shapes they start or end on and follow them when you move
-  the shapes.
+- **Fixed connection points**: every shape has four ports, at the top, right,
+  bottom and left (see [Connection points](#connection-points)). Arrows bind to
+  the shapes they start or end on, snap to a port, and stay on it when you move
+  or resize the shape. While you draw, nearby shapes show their ports and the
+  one the arrow will snap to is highlighted. With Select, a selected arrow shows
+  handles at both ends: drag one to another port or shape, or into empty space
+  to detach it.
 - **Align** (Shift+A): layout with [elkjs](https://github.com/kieler/elkjs)
   (`layered`, top-down or left-right), uniform sizes, grid snap, orthogonal
   routes, room for edge labels, animated transition. **Auto** aligns after each
@@ -85,7 +90,7 @@ More: `npm run lint`, `npm run typecheck`, `npm run format`,
 | Delete the selection       | Delete or Backspace                    |
 | Pencil / Select / Eraser   | P / V / E                              |
 | Arrow / Text               | A / T                                  |
-| Cancel the current gesture | Escape                                 |
+| Cancel the current gesture | Escape (also an arrow end drag)        |
 | Leave the shape tool       | Escape                                 |
 | Clear the selection        | Escape (when nothing else is going on) |
 | Save                       | Ctrl+S                                 |
@@ -96,6 +101,33 @@ More: `npm run lint`, `npm run typecheck`, `npm run format`,
 
 Shortcuts use the physical key, so they also work on non-Latin layouts (for
 example Ukrainian). They are off while you type a label.
+
+## Connection points
+
+Each shape has four ports: `N` (top), `E` (right), `S` (bottom), `W` (left). They
+are the midpoints of the shape's sides: the vertices of a diamond, the extreme
+points of an ellipse, the midpoints of a parallelogram's edges (`E`/`W` on its
+slanted sides), the top of a cylinder's top cap and the bottom of its bottom cap.
+A bound arrow end always sits exactly on a port.
+
+- **Snapping**: the shape is chosen by the usual rule (the arrow end is inside
+  the shape or within 24 px of its outline). Then the port nearest to the end
+  wins, unless the end is inside the shape: then the port facing the other end
+  of the arrow wins (a stroke ending deep inside a shape means "this shape", not
+  "this side").
+- **Drawing**: an arrow between two shapes is drawn as an orthogonal route that
+  leaves each port straight out for at least 16 px (straight when the ports face
+  each other on one line). An arrow with a free end is a straight line.
+- **Changing a port**: select the arrow with Select and drag an end handle to
+  another port of the same shape, to another shape, or into empty space. Escape
+  cancels the drag; the change is one undo step.
+- **Locked and automatic ports**: a port is _locked_ when you chose it: you
+  dragged an end onto it, or drew with the Arrow tool onto its dot. Ports picked
+  by the Pencil (recognition) are _automatic_. **Align** keeps locked ports, so
+  an arrow you attached to the bottom still leaves from the bottom (ELK routes
+  around if that fights the direction). It re-picks automatic ports for the
+  layout direction: bottom to top for top-down, right to left for left-right.
+  Several arrows at one port meet at that point, as in draw.io.
 
 ## Languages and themes
 
@@ -212,27 +244,36 @@ real handwriting and prints per-kind accuracy.
 
 ### File formats
 
-- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 2, "diagram": … }`.
+- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 3, "diagram": … }`.
   Version 2 adds free text (`diagram.texts`) and an optional `style` per
-  element (`stroke`, `fill`, `text` as `#rrggbb`; no value means Auto). Version 1
-  files still open. Opening validates every field; an arrow end bound to a
-  missing shape is unbound instead of failing.
+  element (`stroke`, `fill`, `text` as `#rrggbb`; no value means Auto). Version 3
+  adds connection points: an arrow end bound to a shape has `port` (`N`, `E`,
+  `S` or `W`, required) and may have `portLocked: true`. Version 1 and 2 files
+  still open: each bound end gets the port the snapping rule picks from its
+  stored point, and an old layout route that does not run port to port is
+  dropped (press Align again). Opening validates every field; an arrow end bound
+  to a missing shape is unbound instead of failing.
 - SVG and PNG: explicit colours as set; Auto colours use the light palette.
-- draw.io: uncompressed XML. Laid-out routes keep their bends and connection
-  points. Free strokes become unconnected curved lines; free text becomes text
+- draw.io: uncompressed XML. Arrow ends are pinned to their ports
+  (`exitX`/`exitY`, `entryX`/`entryY` with `exitPerimeter=0`/`entryPerimeter=0`);
+  arrows between two shapes are orthogonal and keep their bends. Free strokes become unconnected curved lines; free text becomes text
   cells. New shapes use native draw.io styles (`rounded=1;arcSize=50`,
   `shape=parallelogram`, `shape=cylinder3`); colours map to `strokeColor`,
   `fillColor` and `fontColor`.
 - Mermaid: `flowchart TD`/`LR`; ellipses become stadium nodes `(["…"])`,
   rounded rectangles `("…")`, parallelograms `[/"…"/]` and cylinders `[("…")]`.
   Colours become `style` and `linkStyle` lines. Arrows not connected at both
-  ends, free strokes and free text are skipped, with a `%%` comment.
+  ends, free strokes and free text are skipped, with a `%%` comment. Mermaid
+  cannot express connection points; it picks its own.
 
 ## Limitations
 
 - No handwriting recognition: type labels.
 - ELK minimizes edge crossings but cannot always avoid them.
-- No self-loops, groups, fixed connection points or zoom/pan yet.
+- No self-loops, groups or zoom/pan yet.
+- Four connection points per shape only (no custom points). Arrows that share a
+  port share its first segment; two parallel arrows between the same ports
+  overlap.
 - Only rectangles, ellipses and diamonds are recognized from strokes; take the
   other shapes from the library.
 - Text width in the browser is measured; elsewhere (tests) it is estimated, so
@@ -246,7 +287,9 @@ SketchFlow — редактор схем у браузері: малюєте в�
 розміри, сітка, охайні ортогональні стрілки, плавна анімація. Підпис додає
 подвійний клік. Панель інструментів (олівець, виділення, гумка, стрілка,
 текст), бібліотека фігур (зокрема заокруглений блок, паралелограм і циліндр) та
-кольори ліній, заливки й тексту. Є збереження у файл, автозбереження в браузері, експорт у SVG,
+кольори ліній, заливки й тексту. Кожна фігура має чотири фіксовані точки
+зʼєднання (зверху, справа, знизу, зліва): стрілки до них прилипають і
+лишаються на них. Є збереження у файл, автозбереження в браузері, експорт у SVG,
 PNG, draw.io і Mermaid, робота офлайн. Світла і темна теми (або як у системі),
 інтерфейс англійською, німецькою та українською.
 

@@ -119,9 +119,15 @@ export function serialize(d: Diagram): string;          // JSON, { format:'sketc
 export function deserialize(json: string): Diagram;     // throws on invalid input
 ```
 
-Edge geometry rule: an edge endpoint bound to a node is drawn at the
-intersection of the line (other end → node center) with the node outline
-(rectangle, ellipse or diamond), unless `waypoints` exist.
+Edge geometry rule (superseded by connection points, file version 3): a bound
+end is drawn exactly at one of the node's four ports (`N`/`E`/`S`/`W`, see
+`model/ports.ts`). Without waypoints, an edge bound at both ends follows the
+orthogonal port router (`model/portRoute.ts`); an edge with a free end is
+straight. Snapping: nearest port to the end point, or the port facing the other
+end when the point is inside the node. Align keeps `portLocked` ports and
+re-picks the others for the direction (ELK `FIXED_POS` ports).
+Originally: the intersection of the line (other end → node center) with the
+node outline, unless `waypoints` exist.
 
 Binding rule: an arrow/line end binds to a node if it is inside the node or within
 `BIND_DISTANCE = 24` px of its outline; nearest node wins. Both ends on the same node
