@@ -266,9 +266,9 @@ const routePoints = (e: ElkExtendedEdge): ElkPoint[] => {
  * Apply an ELK result to the diagram.
  *
  * - Nodes get ELK's size and position, shifted so the graph's top-left stays where it
- *   was before layout (snapped to the grid). Node centers and route bends are then
- *   snapped to the GRID, so the side-midpoint ports of aligned nodes stay aligned
- *   (a node's top-left is on the grid or half a grid step off it).
+ *   was before layout (snapped to the grid). Along the flow axis (y for DOWN, x for
+ *   RIGHT) node centers and route bends then snap to the GRID; across it ELK's
+ *   coordinates are kept as they are, so ports ELK lined up stay exactly lined up.
  * - Graph edges get ELK's route as waypoints: [start, ...bends, end], pinned to the
  *   exact port points (`pinToPorts`), and their ends get the ports used in layout
  *   (`layoutPorts`: locked ports kept, auto ports re-picked for the direction).
@@ -285,15 +285,22 @@ export function fromElkResult(d: Diagram, elk: ElkNode, opts: ElkGraphOptions = 
   const target = { x: snapTo(before.x, GRID), y: snapTo(before.y, GRID) };
   const dx = target.x - after.x;
   const dy = target.y - after.y;
-  const snap = (p: ElkPoint): Vec => ({ x: snapTo(p.x + dx, GRID), y: snapTo(p.y + dy, GRID) });
+  // Only the flow axis (y for DOWN, x for RIGHT: layers, horizontal tracks) snaps to
+  // the grid. Across the flow ELK lines ports up exactly (straight edges); snapping
+  // each node (or rounding) would break that for ports off a node's center (the
+  // parallelogram's top and bottom ports).
+  const snap = (p: ElkPoint): Vec =>
+    direction === 'DOWN'
+      ? { x: p.x + dx, y: snapTo(p.y + dy, GRID) }
+      : { x: snapTo(p.x + dx, GRID), y: p.y + dy };
 
   const nodes: Record<string, DiagramNode> = { ...d.nodes };
   const rawRect: Record<string, Rect> = {};
   for (const c of children) {
     const raw = { x: c.x ?? 0, y: c.y ?? 0, width: c.width ?? 0, height: c.height ?? 0 };
     rawRect[c.id] = raw;
-    // The center goes on the grid: ports sit at side midpoints, so two nodes whose
-    // ports ELK aligned keep them aligned (a straight edge stays straight).
+    // The center snaps (on the flow axis): ports sit at side midpoints, so two
+    // nodes whose ports ELK aligned keep them aligned (a straight edge stays straight).
     const center = snap({ x: raw.x + raw.width / 2, y: raw.y + raw.height / 2 });
     nodes[c.id] = {
       ...d.nodes[c.id]!,

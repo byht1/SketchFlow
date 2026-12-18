@@ -72,7 +72,12 @@ function valid(pts: readonly Vec[], dirA: Vec, dirB: Vec, rects: readonly Rect[]
       const d2 = unit(p, q);
       if (d1.x * d2.x + d1.y * d2.y < -0.5) return false; // U-turn on itself
     }
-    if (rects.some((r) => cutsRect(p, q, r))) return false;
+    // The first segment leaves its own node outward and the last one enters its
+    // node: they may cross that node's bounding box (a parallelogram's slanted-side
+    // port lies inside its box) but not the other node.
+    const skip = (k: number) =>
+      (k === 0 && i === 1) || (k === rects.length - 1 && i === pts.length - 1);
+    if (rects.some((r, k) => !skip(k) && cutsRect(p, q, r))) return false;
   }
   const first = unit(pts[0]!, pts[1]!);
   const last = unit(pts[pts.length - 2]!, pts[pts.length - 1]!);
@@ -90,8 +95,10 @@ const cost = (pts: readonly Vec[]): number => {
 
 /**
  * Orthogonal polyline from port point `a` (outward direction `dirA`) to port point
- * `b` (outward direction `dirB`), both ends included. `rects` are the two nodes'
- * bounds; the route avoids their inside. Falls back to the straight line [a, b]
+ * `b` (outward direction `dirB`), both ends included. `rects` are the source and
+ * target nodes' bounds (or one, for both ends on the same node); the route avoids
+ * their inside, except that the first segment may cross the source's box and the
+ * last the target's (ports on a parallelogram's slanted sides are inside its box). Falls back to the straight line [a, b]
  * if no candidate is valid (e.g. overlapping nodes).
  */
 export function routeBetweenPorts(

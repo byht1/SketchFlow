@@ -109,6 +109,21 @@ describe('routeBetweenPorts', () => {
       for (const pa of ports) for (const pb of ports) check(a, pa, box(x, y), pb);
   });
 
+  it('leaves a port on a slanted parallelogram side (inside its bounding box)', () => {
+    const para = { shape: 'parallelogram' as const, bounds: box(120, 240, 180, 64) };
+    const db = box(440, 330, 110, 90);
+    const a = portPoint(para, 'E');
+    expect(a.x).toBeLessThan(300);
+    const pts = routeBetweenPorts(a, portDirection('E'), at(db, 'W'), portDirection('W'), [
+      para.bounds,
+      db,
+    ]);
+    expect(pts.length).toBeGreaterThan(2);
+    expect(orthogonal(pts)).toBe(true);
+    expect(pts[1]!.y).toBe(a.y);
+    expect(pts[1]!.x).toBeGreaterThanOrEqual(300 + PORT_STUB / 2);
+  });
+
   it('is deterministic', () => {
     const r1 = route(box(0, 0), 'E', box(-300, 120), 'N');
     const r2 = route(box(0, 0), 'E', box(-300, 120), 'N');

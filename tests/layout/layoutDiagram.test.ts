@@ -98,15 +98,17 @@ describe.each<LayoutDirection>(['DOWN', 'RIGHT'])('layoutDiagram end-to-end (%s)
         expect(overlaps(nodes[i]!, nodes[j]!), `${nodes[i]!.id}/${nodes[j]!.id}`).toBe(false);
   });
 
-  it('gives all nodes of one kind the same size, centered on the 8 px grid', async () => {
+  it('gives all nodes of one kind the same size, layers on the 8 px grid', async () => {
     const r = await run();
     const byKind = new Map<string, Set<string>>();
     for (const n of Object.values(r.nodes)) {
       const set = byKind.get(n.shape) ?? new Set();
       set.add(`${n.bounds.width}x${n.bounds.height}`);
       byKind.set(n.shape, set);
-      expect((n.bounds.x + n.bounds.width / 2) % 8).toBe(0);
-      expect((n.bounds.y + n.bounds.height / 2) % 8).toBe(0);
+      // Along the flow the center is on the grid (across it ELK's alignment is kept).
+      const along =
+        direction === 'DOWN' ? n.bounds.y + n.bounds.height / 2 : n.bounds.x + n.bounds.width / 2;
+      expect(along % 8).toBe(0);
     }
     for (const sizes of byKind.values()) expect(sizes.size).toBe(1);
   });
@@ -193,6 +195,19 @@ describe('layoutDiagram edge cases', () => {
     expect(lines[2]![0]).toEqual(portPoint(r.nodes.b!, 'S'));
     expect(lines[2]!.at(-1)).toEqual(portPoint(r.nodes.a!, 'N'));
     for (const n of Object.values(r.nodes)) expect(cutsNode(lines[2]!, n.bounds), n.id).toBe(false);
+  });
+
+  it('keeps a chain through a parallelogram straight (its ports are off-center)', async () => {
+    const d = diagram(
+      [
+        node('a', 'rounded', 140, 110, 150, 60),
+        node('b', 'parallelogram', 120, 240, 180, 64),
+        node('c', 'diamond', 150, 380, 130, 100),
+      ],
+      [edge('e1', 'a', 'b'), edge('e2', 'b', 'c')],
+    );
+    const r = await layoutDiagram(d);
+    for (const id of ['e1', 'e2']) expect(edgePolyline(r, r.edges[id]!), id).toHaveLength(2);
   });
 
   it('keeps a locked port that fights the layout direction', async () => {
