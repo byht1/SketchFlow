@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'node',
+    // Show the per-kind recognition accuracy report even when tests pass.
+    silent: false,
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
   },
 });
