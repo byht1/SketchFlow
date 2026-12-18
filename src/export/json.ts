@@ -1,0 +1,218 @@
+/**
+ * SketchFlow's own file format: `{ format: 'sketchflow', version: 1, diagram }`.
+ *
+ * `deserialize` never trusts its input: it checks every field, copies only known
+ * fields into fresh objects, and throws a descriptive Error on anything invalid.
+ * Policy for dangling references: an edge end bound to a node that does not exist
+ * is unbound (it keeps its stored point) instead of rejecting the whole file.
+ */
+import type { Vec } from '../geometry/types.ts';
+import { emptyDiagram } from '../model/diagram.ts';
+import { MAX_LABEL_LENGTH } from '../model/label.ts';
+import type {
+  Diagram,
+  DiagramEdge,
+  DiagramNode,
+  EdgeEnd,
+  FreeStroke,
+  LayoutDirection,
+} from '../model/types.ts';
+import type { ShapeKind } from '../recognition/types.ts';
+
+export const FILE_FORMAT = 'sketchflow';
+export const FILE_VERSION = 1;
+export const FILE_EXTENSION = '.sketchflow.json';
+
+/** Upper bounds that keep a hostile file from exhausting memory or the renderer. */
+export const LIMITS = {
+  /** Characters of JSON text. */
+  jsonLength: 20_000_000,
+  /** Nodes, edges and free strokes, each. */
+  elements: 10_000,
+  /** Points of one free stroke or waypoints of one edge. */
+  points: 20_000,
+  idLength: 100,
+  /** Absolute value of any coordinate or size (px). */
+  coordinate: 10_000_000,
+} as const;
+
+export interface SketchFlowFile {
+  format: typeof FILE_FORMAT;
+  version: typeof FILE_VERSION;
+  diagram: Diagram;
+}
+
+/** The file text for `d` (pretty-printed JSON). */
+export function serialize(d: Diagram): string {
+  const file: SketchFlowFile = { format: FILE_FORMAT, version: FILE_VERSION, diagram: d };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+const SHAPES: readonly ShapeKind[] = ['rectangle', 'ellipse', 'diamond'];
+const DIRECTIONS: readonly LayoutDirection[] = ['DOWN', 'RIGHT'];
+const ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
+const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const fail = (path: string, problem: string): never => {
+  throw new Error(`Invalid SketchFlow file: ${path} ${problem}.`);
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function obj(v: unknown, path: string): Record<string, unknown> {
+  return isObject(v) ? v : fail(path, 'must be an object');
+}
+
+function num(v: unknown, path: string, min = -LIMITS.coordinate): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(path, 'must be a finite number');
+  if (v < min || v > LIMITS.coordinate)
+    return fail(path, `must be between ${min} and ${LIMITS.coordinate}`);
+  return v;
+}
+
+function str(v: unknown, path: string, max: number): string {
+  if (typeof v !== 'string') return fail(path, 'must be a string');
+  if (v.length > max) return fail(path, `must be at most ${max} characters`);
+  return v;
+}
+
+function bool(v: unknown, path: string): boolean {
+  return typeof v === 'boolean' ? v : fail(path, 'must be true or false');
+}
+
+function id(v: unknown, path: string): string {
+  const s = str(v, path, LIMITS.idLength);
+  if (s === '' || !ID_PATTERN.test(s) || RESERVED_IDS.has(s))
+    return fail(path, 'must be a non-empty id of letters, digits, "_", ".", ":" or "-"');
+  return s;
+}
+
+function vec(v: unknown, path: string): Vec {
+  const o = obj(v, path);
+  return { x: num(o.x, `${path}.x`), y: num(o.y, `${path}.y`) };
+}
+
+function vecs(v: unknown, path: string, minLength: number): Vec[] {
+  if (!Array.isArray(v)) return fail(path, 'must be an array');
+  if (v.length < minLength) return fail(path, `must have at least ${minLength} point(s)`);
+  if (v.length > LIMITS.points) return fail(path, `must have at most ${LIMITS.points} points`);
+  return v.map((p, i) => vec(p, `${path}[${i}]`));
+}
+
+const label = (v: unknown, path: string): string =>
+  v === undefined ? '' : str(v, path, MAX_LABEL_LENGTH);
+
+/** Validate a record of elements keyed by their id. */
+function record<T>(
+  v: unknown,
+  path: string,
+  parse: (item: Record<string, unknown>, itemPath: string, key: string) => T,
+): Record<string, T> {
+  if (v === undefined) return {};
+  const o = obj(v, path);
+  const keys = Object.keys(o);
+  if (keys.length > LIMITS.elements) fail(path, `must have at most ${LIMITS.elements} entries`);
+  const out: Record<string, T> = {};
+  for (const key of keys) {
+    const itemPath = `${path}[${JSON.stringify(key)}]`;
+    const item = obj(o[key], itemPath);
+    const itemId = id(item.id, `${itemPath}.id`);
+    if (itemId !== key) fail(`${itemPath}.id`, 'must equal its key');
+    out[itemId] = parse(item, itemPath, itemId);
+  }
+  return out;
+}
+
+function parseNode(o: Record<string, unknown>, path: string, nodeId: string): DiagramNode {
+  if (!SHAPES.includes(o.shape as ShapeKind))
+    fail(`${path}.shape`, `must be one of ${SHAPES.join(', ')}`);
+  const b = obj(o.bounds, `${path}.bounds`);
+  return {
+    id: nodeId,
+    shape: o.shape as ShapeKind,
+    bounds: {
+      x: num(b.x, `${path}.bounds.x`),
+      y: num(b.y, `${path}.bounds.y`),
+      width: num(b.width, `${path}.bounds.width`, 0),
+      height: num(b.height, `${path}.bounds.height`, 0),
+    },
+    label: label(o.label, `${path}.label`),
+  };
+}
+
+function parseEnd(v: unknown, path: string): EdgeEnd {
+  const o = obj(v, path);
+  const nodeId =
+    o.nodeId === null || o.nodeId === undefined ? null : id(o.nodeId, `${path}.nodeId`);
+  return { nodeId, point: vec(o.point, `${path}.point`) };
+}
+
+function parseEdge(o: Record<string, unknown>, path: string, edgeId: string): DiagramEdge {
+  const edge: DiagramEdge = {
+    id: edgeId,
+    source: parseEnd(o.source, `${path}.source`),
+    target: parseEnd(o.target, `${path}.target`),
+    directed: bool(o.directed, `${path}.directed`),
+    waypoints: o.waypoints === undefined ? [] : vecs(o.waypoints, `${path}.waypoints`, 0),
+    label: label(o.label, `${path}.label`),
+  };
+  if (o.labelPos !== undefined) edge.labelPos = vec(o.labelPos, `${path}.labelPos`);
+  return edge;
+}
+
+function parseStroke(o: Record<string, unknown>, path: string, strokeId: string): FreeStroke {
+  return { id: strokeId, points: vecs(o.points, `${path}.points`, 1) };
+}
+
+function parseSettings(v: unknown): Diagram['settings'] {
+  const defaults = emptyDiagram().settings;
+  if (v === undefined) return defaults;
+  const o = obj(v, 'diagram.settings');
+  const direction = o.direction ?? defaults.direction;
+  if (!DIRECTIONS.includes(direction as LayoutDirection))
+    fail('diagram.settings.direction', `must be one of ${DIRECTIONS.join(', ')}`);
+  return {
+    direction: direction as LayoutDirection,
+    autoLayout:
+      o.autoLayout === undefined
+        ? defaults.autoLayout
+        : bool(o.autoLayout, 'diagram.settings.autoLayout'),
+  };
+}
+
+/** Parse and validate a SketchFlow file. Throws an Error that says what is wrong. */
+export function deserialize(json: string): Diagram {
+  if (typeof json !== 'string') fail('input', 'must be text');
+  if (json.length > LIMITS.jsonLength)
+    fail('file', `is larger than ${LIMITS.jsonLength} characters`);
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch (err) {
+    throw new Error(
+      `Invalid SketchFlow file: not valid JSON (${err instanceof Error ? err.message : String(err)}).`,
+      { cause: err },
+    );
+  }
+  const file = obj(data, 'file');
+  if (file.format !== FILE_FORMAT)
+    fail('format', `must be "${FILE_FORMAT}" (not a SketchFlow file)`);
+  if (file.version !== FILE_VERSION) {
+    if (typeof file.version === 'number' && file.version > FILE_VERSION)
+      throw new Error(
+        `Unsupported SketchFlow file version ${file.version}: this app reads version ${FILE_VERSION}. Update SketchFlow.`,
+      );
+    fail('version', `must be ${FILE_VERSION}`);
+  }
+  const d = obj(file.diagram, 'diagram');
+  const nodes = record(d.nodes, 'diagram.nodes', parseNode);
+  const edges = record(d.edges, 'diagram.edges', parseEdge);
+  const freeStrokes = record(d.freeStrokes, 'diagram.freeStrokes', parseStroke);
+  // Unbind ends that point at missing nodes.
+  for (const e of Object.values(edges)) {
+    for (const end of [e.source, e.target])
+      if (end.nodeId !== null && !Object.hasOwn(nodes, end.nodeId)) end.nodeId = null;
+  }
+  return { nodes, edges, freeStrokes, settings: parseSettings(d.settings) };
+}
