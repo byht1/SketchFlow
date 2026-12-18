@@ -84,3 +84,26 @@ export function dragTargets(selection: ElementIds, nodeId: string): ElementIds {
     ? selection
     : { nodeIds: [nodeId], edgeIds: [], strokeIds: [] };
 }
+
+/** Max time (ms) between two taps of a double-tap (touch and pen). */
+export const DOUBLE_TAP_MS = 400;
+/** Max distance (px) between two taps of a double-tap. */
+export const DOUBLE_TAP_DISTANCE = 16;
+
+export interface Tap {
+  p: Vec;
+  time: number;
+}
+
+/** True if `cur` completes a double-tap started by `prev`. */
+export const isDoubleTap = (prev: Tap | null, cur: Tap): boolean =>
+  prev !== null &&
+  cur.time >= prev.time &&
+  cur.time - prev.time <= DOUBLE_TAP_MS &&
+  distance(prev.p, cur.p) <= DOUBLE_TAP_DISTANCE;
+
+/** The node or edge whose label a double-click at `p` edits; null on empty canvas or a free stroke. */
+export function labelTargetAt(d: Diagram, p: Vec): ElementRef | null {
+  const hit = hitTest(d, p);
+  return hit && hit.type !== 'free' ? hit : null;
+}

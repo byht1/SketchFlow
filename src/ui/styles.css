@@ -286,3 +286,27 @@ button.sf-toggle-on:hover:not(:disabled) {
   color: #b91c1c;
   font-size: 13px;
 }
+
+.sf-label-editor {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--sf-ink);
+  background: #fff;
+  border: 2px solid var(--sf-live);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+
+.sf-label-editor-edge {
+  font-size: 13px;
+  white-space: nowrap;
+}

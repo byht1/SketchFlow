@@ -1,42 +1,51 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Vec } from '../geometry/types.ts';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { Rect, Vec } from '../geometry/types.ts';
 import type { Stroke } from '../input/types.ts';
-import { clearDiagram, emptyDiagram, isDiagramEmpty } from '../model/diagram.ts';
+import { clearDiagram, isDiagramEmpty } from '../model/diagram.ts';
 import { deleteElements, moveElements } from '../model/edit.ts';
-import {
-  canRedo,
-  canUndo,
-  createHistory,
-  push,
-  redo,
-  setSettings,
-  undo,
-} from '../model/history.ts';
-import type { History } from '../model/history.ts';
+import { canRedo, canUndo, redo, setSettings, undo } from '../model/history.ts';
+import { labelOfElement } from '../model/label.ts';
 import {
   emptySelection,
   isSelectionEmpty,
-  pruneSelection,
   selectOnly,
   selectionAfterClick,
 } from '../model/selection.ts';
-import type { ElementIds } from '../model/selection.ts';
+import type { ElementIds, ElementRef } from '../model/selection.ts';
 import type { Diagram } from '../model/types.ts';
 import { layoutDiagram } from '../layout/index.ts';
 import { HeuristicRecognizer } from '../recognition/heuristic.ts';
 import { labelOf } from '../recognition/label.ts';
 import type { RecognitionLabel, Recognizer } from '../recognition/types.ts';
 import { DiagramDefs, DiagramView } from '../render/DiagramView.tsx';
+import { edgeLabelBox, edgeLabelCenter } from '../render/labels.ts';
 import { SelectionOverlay } from '../render/SelectionOverlay.tsx';
 import { DotGrid, Ghosts, LiveStroke } from '../render/StrokeLayers.tsx';
 import type { Ghost } from '../render/StrokeLayers.tsx';
 import { animatedFrame } from '../render/tween.ts';
 import { useDiagramTween } from '../render/useDiagramTween.ts';
-import { commitStroke, initialCommitState } from './commitStroke.ts';
-import type { CommitState } from './commitStroke.ts';
-import { classifyPress, dragTargets, hitTest, pendingArrowEnds } from './gesture.ts';
+import {
+  applyEdit,
+  applyLabel,
+  applyLayout,
+  applyStroke,
+  createEditorState,
+  travel,
+} from './editorState.ts';
+import type { EditorState } from './editorState.ts';
+import {
+  classifyPress,
+  dragTargets,
+  hitTest,
+  isDoubleTap,
+  labelTargetAt,
+  pendingArrowEnds,
+} from './gesture.ts';
+import type { Tap } from './gesture.ts';
 import { t } from './i18n.ts';
 import { AUTO_LAYOUT_DELAY_MS, hasNodes, layoutOutcome } from './layoutRun.ts';
+import { LabelEditor } from './LabelEditor.tsx';
 import { RecordPanel } from './RecordPanel.tsx';
 import { buildFixture, downloadFixture, isRecordShortcut, recordModeFromUrl } from './record.ts';
 import { isEditableTarget, shortcutFor } from './shortcuts.ts';
@@ -45,34 +54,22 @@ import { useCanvasGestures } from './useCanvasGestures.ts';
 
 const defaultRecognizer: Recognizer = new HeuristicRecognizer();
 
-interface EditorState {
-  history: History;
-  /** Two-stroke-arrow state; reset by every change that is not a recognized stroke. */
-  commit: CommitState;
-  selection: ElementIds;
-}
-
-const initialState: EditorState = {
-  history: createHistory(emptyDiagram()),
-  commit: initialCommitState,
-  selection: emptySelection,
-};
-
-/** Apply a non-stroke edit as one history entry (no entry if `next` is unchanged). */
-function applyEdit(s: EditorState, next: EditorState['history']['present']): EditorState {
-  const history = push(s.history, next);
-  if (history === s.history) return s;
-  return { history, commit: initialCommitState, selection: pruneSelection(next, s.selection) };
-}
-
-/** Undo/redo: move through history, drop the pending arrow line, prune the selection. */
-function travel(s: EditorState, step: (h: History) => History): EditorState {
-  const history = step(s.history);
-  if (history === s.history) return s;
+/** Field placement for editing the label of `ref`: over the node, or centered on the edge label. */
+function labelEditorView(
+  d: Diagram,
+  ref: ElementRef,
+): { ref: ElementRef; rect: Rect; initial: string } | null {
+  const initial = labelOfElement(d, ref);
+  if (initial === null) return null;
+  if (ref.type === 'node') return { ref, rect: d.nodes[ref.id]!.bounds, initial };
+  const edge = d.edges[ref.id]!;
+  const center = edgeLabelBox(d, edge)?.center ?? edgeLabelCenter(d, edge);
+  const width = Math.max(160, (edgeLabelBox(d, edge)?.width ?? 0) + 24);
+  const height = 28;
   return {
-    history,
-    commit: initialCommitState,
-    selection: pruneSelection(history.present, s.selection),
+    ref,
+    rect: { x: center.x - width / 2, y: center.y - height / 2, width, height },
+    initial,
   };
 }
 
@@ -84,11 +81,15 @@ interface Drag {
 
 /** The recognizer is injectable so another engine (e.g. an ML model) can replace it. */
 export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognizer }) {
-  const [editor, setEditor] = useState<EditorState>(initialState);
+  const [editor, setEditor] = useState<EditorState>(() => createEditorState());
   const [drag, setDrag] = useState<Drag | null>(null);
   const [overNode, setOverNode] = useState(false);
   const [live, setLive] = useState<Vec[] | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  // The node or edge whose label is being edited.
+  const [editing, setEditing] = useState<ElementRef | null>(null);
+  // Last touch/pen tap, for double-tap detection.
+  const lastTap = useRef<Tap | null>(null);
 
   // Latest state for pointer callbacks that must read it synchronously.
   const editorRef = useRef(editor);
@@ -138,10 +139,11 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
   /**
    * Lay out `started` with ELK. The result becomes one history entry (undo reverts
    * the whole layout) and the view tweens to it; a result for a diagram that has
-   * changed meanwhile, or that arrives mid-stroke/drag, is dropped.
+   * changed meanwhile, or that arrives mid-stroke/drag, is dropped. An automatic
+   * layout (`auto`) folds into the entry of the edit that triggered it.
    */
   const runLayout = useCallback(
-    (started: Diagram) => {
+    (started: Diagram, auto = false) => {
       if (!hasNodes(started)) return;
       finishTween();
       setLayoutError(null);
@@ -156,7 +158,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
             drawingRef.current || dragTargetsRef.current !== null,
           );
           if (outcome !== 'apply') return;
-          setEditor((s) => (s.history.present === started ? applyEdit(s, result) : s));
+          setEditor((s) => applyLayout(s, started, result, auto));
           startTween(started, result);
         })
         .catch((err: unknown) => {
@@ -198,7 +200,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         return;
       }
       autoTimer.current = null;
-      runLayout(present);
+      runLayout(present, true);
     };
     autoTimer.current = setTimeout(fire, AUTO_LAYOUT_DELAY_MS);
   };
@@ -251,10 +253,7 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
     const recognition = recognizer.recognize(stroke);
     const label = labelOf(recognition);
     // One recognized stroke (incl. a two-stroke arrow conversion) = one history entry.
-    setEditor((s) => {
-      const r = commitStroke(s.history.present, s.commit, stroke, recognition);
-      return { ...s, history: push(s.history, r.diagram), commit: r.state };
-    });
+    setEditor((s) => applyStroke(s, stroke, recognition));
     if (label !== 'unknown') {
       setGhosts((g) => [...g, { id: stroke.id, points: stroke.points }]);
       if (editorRef.current.history.present.settings.autoLayout) scheduleAutoLayout();
@@ -263,6 +262,32 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
       setRecorded((r) => ({ ...r, [recordKind]: [...(r[recordKind] ?? []), stroke] }));
       setLastResult({ label, confidence: recognition.confidence });
     }
+  };
+
+  /** Open the label field on the node or edge at `p` (nothing on empty canvas). */
+  const startEditing = (p: Vec) => {
+    if (dragTargetsRef.current !== null) return;
+    finishTween();
+    const ref = labelTargetAt(editorRef.current.history.present, p);
+    if (!ref) return;
+    setEditor((s) => ({ ...s, selection: selectOnly(ref) }));
+    setEditing(ref);
+  };
+
+  const commitLabel = (ref: ElementRef, text: string) => {
+    setEditing(null);
+    const before = editorRef.current;
+    const next = applyLabel(before, ref, text);
+    if (next === before) return;
+    editorRef.current = next;
+    setEditor((s) => (s === before ? next : applyLabel(s, ref, text)));
+    // Labels change node widths: re-align in Auto mode.
+    if (next.history.present.settings.autoLayout) scheduleAutoLayout();
+  };
+
+  const onDoubleClick = (e: ReactMouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    startEditing({ x: e.clientX - r.left, y: e.clientY - r.top });
   };
 
   const pressTarget = (p: Vec, time: number) => {
@@ -279,11 +304,19 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
       setLive(points);
     },
     onStroke,
-    onClick: (p, shift) =>
+    onClick: (p, shift, info) => {
       setEditor((s) => ({
         ...s,
         selection: selectionAfterClick(s.selection, hitTest(s.history.present, p), shift),
-      })),
+      }));
+      // Mouse double-clicks arrive as `dblclick`; touch and pen use a double-tap.
+      if (info.pointerType === 'mouse') return;
+      const tap = { p, time: info.time };
+      if (isDoubleTap(lastTap.current, tap)) {
+        lastTap.current = null;
+        startEditing(p);
+      } else lastTap.current = tap;
+    },
     onDragStart: (nodeId) => {
       const s = editorRef.current;
       const targets = dragTargets(s.selection, nodeId);
@@ -330,6 +363,8 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
     [present, drag, tween, now],
   );
 
+  const editingView = editing ? labelEditorView(shown, editing) : null;
+
   const recordedForKind = recorded[recordKind] ?? [];
   const canvasClass = `sf-canvas${drag ? ' sf-dragging' : overNode ? ' sf-over-node' : ''}`;
 
@@ -358,7 +393,17 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         }
         layoutError={layoutError}
       />
-      <svg className={canvasClass} role="img" aria-label={t('canvasLabel')} {...handlers}>
+      <svg
+        className={canvasClass}
+        role="img"
+        aria-label={t('canvasLabel')}
+        {...handlers}
+        onDoubleClick={onDoubleClick}
+        onPointerDownCapture={() => {
+          // Pressing the canvas ends label editing (the field commits on blur).
+          if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+        }}
+      >
         <DotGrid />
         <DiagramDefs />
         <DiagramView diagram={shown} />
@@ -366,6 +411,16 @@ export function App({ recognizer = defaultRecognizer }: { recognizer?: Recognize
         <Ghosts ghosts={ghosts} onDone={removeGhost} />
         <LiveStroke points={live} />
       </svg>
+      {editingView && (
+        <LabelEditor
+          key={`${editingView.ref.type}:${editingView.ref.id}`}
+          rect={editingView.rect}
+          initial={editingView.initial}
+          multiline={editingView.ref.type === 'node'}
+          onCommit={(text) => commitLabel(editingView.ref, text)}
+          onCancel={() => setEditing(null)}
+        />
+      )}
       {recording && (
         <RecordPanel
           kind={recordKind}

@@ -7,8 +7,11 @@ import {
   classifyPress,
   dragTargets,
   exceedsDragThreshold,
+  DOUBLE_TAP_MS,
   hitTest,
   isClickStroke,
+  isDoubleTap,
+  labelTargetAt,
   pendingArrowEnds,
 } from '../../src/ui/gesture';
 
@@ -126,5 +129,24 @@ describe('dragTargets', () => {
   });
   it('drags only the node otherwise', () => {
     expect(dragTargets(sel, 'z')).toEqual({ nodeIds: ['z'], edgeIds: [], strokeIds: [] });
+  });
+});
+
+describe('double-tap and label target', () => {
+  it('detects a double-tap by time and distance', () => {
+    const a = { p: { x: 0, y: 0 }, time: 1000 };
+    expect(isDoubleTap(null, a)).toBe(false);
+    expect(isDoubleTap(a, { p: { x: 5, y: 5 }, time: 1200 })).toBe(true);
+    expect(isDoubleTap(a, { p: { x: 5, y: 5 }, time: 1000 + DOUBLE_TAP_MS + 1 })).toBe(false);
+    expect(isDoubleTap(a, { p: { x: 40, y: 0 }, time: 1100 })).toBe(false);
+    expect(isDoubleTap(a, { p: { x: 0, y: 0 }, time: 900 })).toBe(false);
+  });
+
+  it('targets nodes and edges, not free strokes or empty canvas', () => {
+    const d = sample();
+    expect(labelTargetAt(d, { x: 50, y: 50 })).toEqual({ type: 'node', id: 'a' });
+    expect(labelTargetAt(d, { x: 100, y: 300 })).toEqual({ type: 'edge', id: 'e' });
+    expect(labelTargetAt(d, { x: 0, y: 500 })).toBeNull();
+    expect(labelTargetAt(d, { x: 900, y: 900 })).toBeNull();
   });
 });

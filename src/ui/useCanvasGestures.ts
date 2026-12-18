@@ -14,7 +14,8 @@ export interface CanvasGestureCallbacks {
   onStrokeChange: (points: StrokePoint[] | null) => void;
   /** A finished stroke that moved; tiny strokes are reported as clicks instead. */
   onStroke: (stroke: Stroke) => void;
-  onClick: (p: Vec, shift: boolean) => void;
+  /** A press released without moving. `pointerType` and `time` allow double-tap detection. */
+  onClick: (p: Vec, shift: boolean, info: ClickInfo) => void;
   onDragStart: (nodeId: string) => void;
   /** Offset from the press point; a preview only. */
   onDragMove: (dx: number, dy: number) => void;
@@ -22,6 +23,12 @@ export interface CanvasGestureCallbacks {
   onDragCancel: () => void;
   /** Pointer moved with no button pressed (for the cursor). */
   onHover: (p: Vec) => void;
+}
+
+export interface ClickInfo {
+  pointerType: string;
+  /** Event time of the press (ms). */
+  time: number;
 }
 
 interface Press {
@@ -47,6 +54,7 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
     cb.current = callbacks;
   });
   const shift = useRef(false);
+  const lastDown = useRef<ClickInfo>({ pointerType: 'mouse', time: 0 });
   const press = useRef<Press | null>(null);
 
   // Its handlers are stable (useCallback with no deps), so they are safe hook deps.
@@ -60,7 +68,7 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
     onStrokeEnd: (stroke) => {
       const first = stroke.points[0];
       if (first && isClickStroke(stroke.points))
-        cb.current.onClick({ x: first.x, y: first.y }, shift.current);
+        cb.current.onClick({ x: first.x, y: first.y }, shift.current, lastDown.current);
       else cb.current.onStroke(stroke);
     },
   });
@@ -69,6 +77,7 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
     (e: ReactPointerEvent<Element>) => {
       if (!isDrawingPointer(e) || press.current) return;
       shift.current = e.shiftKey;
+      lastDown.current = { pointerType: e.pointerType, time: e.timeStamp };
       const origin = originOf(e.currentTarget);
       const { x, y } = toCanvasPoint(e, origin, e.timeStamp);
       const target = cb.current.classifyPress({ x, y }, e.timeStamp);
@@ -124,7 +133,7 @@ export function useCanvasGestures(callbacks: CanvasGestureCallbacks): PointerStr
         const p = toCanvasPoint(e, pr.origin, e.timeStamp);
         cb.current.onDragEnd(p.x - pr.start.x, p.y - pr.start.y);
       } else {
-        cb.current.onClick(pr.start, shift.current);
+        cb.current.onClick(pr.start, shift.current, lastDown.current);
       }
     },
     [strokeUp],
