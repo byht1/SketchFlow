@@ -1,1 +1,171 @@
-# SketchFlow — sketch a diagram freehand, get a clean diagram (work in progress).
+# SketchFlow
+
+**Sketch a diagram freehand. Press Align. Get a clean diagram.**
+
+SketchFlow is a small, open-source diagram editor that runs in the browser. You
+draw boxes, circles, diamonds and arrows with a mouse, a touchpad or a pen. Each
+stroke turns into a clean shape or connector. One click on **Align** re-lays out
+the _whole_ graph: equal node sizes, a tidy grid, layered placement and
+orthogonal arrows, with a smooth animation.
+
+![SketchFlow demo](docs/demo.gif)
+
+> `docs/demo.gif` is a placeholder slot: the demo has not been recorded yet.
+
+## Why
+
+- **draw.io, yEd** and similar tools make you pick blocks from a palette and drag
+  them into place, one by one.
+- **Miro, Microsoft Whiteboard** and others straighten a single shape you drew,
+  but the diagram as a whole stays as messy as your sketch.
+- **SketchFlow** straightens the whole graph: you sketch at the speed of a
+  whiteboard and get a layout fit for documentation. Target: 6 boxes and
+  7 arrows in 30 seconds, then one click.
+
+## Features
+
+- One pencil tool. Strokes are recognized locally (no server, no AI): rectangle,
+  ellipse, diamond, line, arrow drawn in one stroke, or a line plus a "V" head.
+  Anything else stays as a free stroke.
+- Arrows bind to the shapes they start or end on and follow them when you move
+  the shapes.
+- **Align** (Shift+A): layout with [elkjs](https://github.com/kieler/elkjs)
+  (`layered`, top-down or left-right), uniform sizes, grid snap, orthogonal
+  routes, room for edge labels, animated transition. **Auto** aligns after each
+  new shape, arrow or label; one undo reverts the stroke and its layout.
+- Labels: double-click (or double-tap) a shape or an arrow. Long labels wrap.
+- Undo/redo, select, drag, delete.
+- Save and open `*.sketchflow.json`; autosave in the browser (`localStorage`).
+- Export: SVG, PNG, draw.io (`.drawio`), Mermaid (`.mmd`, or copy to clipboard).
+- Works offline (service worker), no CDN. English and Ukrainian UI.
+
+## Run it
+
+Requires Node.js 20 or newer.
+
+```sh
+npm ci           # install exact dependencies
+npm run dev      # dev server at http://localhost:5173
+npm test         # unit tests (Vitest)
+npm run build    # production build in dist/ (works from any sub-path)
+npm run preview  # serve dist/ locally
+```
+
+Other scripts: `npm run lint`, `npm run typecheck`, `npm run format`,
+`npm run fixtures` (regenerate synthetic stroke fixtures).
+
+## Keyboard shortcuts
+
+| Action                     | Keys                                   |
+| -------------------------- | -------------------------------------- |
+| Undo                       | Ctrl+Z (Cmd+Z)                         |
+| Redo                       | Ctrl+Shift+Z or Ctrl+Y                 |
+| Align the whole diagram    | Shift+A                                |
+| Delete the selection       | Delete or Backspace                    |
+| Clear the selection        | Escape (also cancels a drag)           |
+| Save                       | Ctrl+S                                 |
+| Open                       | Ctrl+O                                 |
+| Edit a label               | Double-click or double-tap the element |
+| Commit / new line / cancel | Enter / Shift+Enter / Escape           |
+| Toggle the stroke recorder | Alt+R                                  |
+
+Shortcuts use the physical key, so they also work on non-Latin layouts (for
+example Ukrainian). They are off while you type a label.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  input["input<br>pointer events → Stroke"] --> recognition["recognition<br>Recognizer → Recognition"]
+  recognition --> model["model<br>Diagram, History, binding"]
+  model --> render["render<br>SVG view, tween"]
+  model --> layout["layout<br>elkjs (Web Worker)"]
+  layout --> model
+  model --> export["export<br>SVG, PNG, draw.io, Mermaid, JSON"]
+  model --> storage["storage<br>autosave, files"]
+  ui["ui<br>App, Toolbar, LabelEditor"] --> input
+  ui --> model
+```
+
+| Module        | What it does                                                         |
+| ------------- | -------------------------------------------------------------------- |
+| `geometry`    | `Vec`, `Rect`, path helpers                                          |
+| `input`       | pointer capture → `Stroke`                                           |
+| `recognition` | `Recognizer` interface, heuristic recognizer, two-stroke arrows      |
+| `model`       | immutable `Diagram`, pure edit ops, binding, labels, undo `History`  |
+| `layout`      | `layoutDiagram(d)`: Diagram ⇄ ELK graph, node sizing, edge labels    |
+| `render`      | React SVG components, label placement, layout animation              |
+| `export`      | `toSvg`, `toPng`, `toDrawio`, `toMermaid`, `serialize`/`deserialize` |
+| `storage`     | debounced `localStorage` autosave, file download / open              |
+| `ui`          | App wiring, toolbar, gestures, shortcuts, i18n                       |
+
+Everything except `render` and `ui` is plain TypeScript without React and is
+unit-tested in Node. The design and the module contracts are in
+[`docs/superpowers/specs/2026-12-18-sketchflow-design.md`](docs/superpowers/specs/2026-12-18-sketchflow-design.md).
+
+### Plug in a different recognizer
+
+The app depends only on this interface (`src/recognition/types.ts`):
+
+```ts
+export interface Recognizer {
+  recognize(stroke: Stroke): Recognition; // confidence in [0, 1]
+}
+```
+
+Write your own (for example an ML model) and pass it to the app:
+
+```tsx
+// src/main.tsx
+import { App } from './ui/App.tsx';
+import { MyRecognizer } from './recognition/my.ts';
+
+createRoot(root).render(<App recognizer={new MyRecognizer()} />);
+```
+
+Results below `MIN_CONFIDENCE` (0.6) count as `unknown` and become free
+strokes. Run the fixture tests to compare accuracy with the heuristic.
+
+### Record stroke fixtures
+
+Open the app with `?record` in the URL (or press Alt+R). A panel appears: pick
+the expected kind, draw some strokes, and download them as JSON. Put the file in
+`tests/fixtures/strokes/`; `npm test` then checks the recognizer against your
+real handwriting and prints per-kind accuracy.
+
+### File formats
+
+- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 1, "diagram": … }`.
+  Opening validates every field; an arrow end bound to a missing shape is
+  unbound instead of failing.
+- draw.io: uncompressed XML. Laid-out routes keep their bends and connection
+  points. Free strokes become unconnected curved lines.
+- Mermaid: `flowchart TD`/`LR`; ellipses become stadium nodes `(["…"])`. Arrows
+  not connected at both ends and free strokes are skipped, with a `%%` comment.
+
+## Limitations
+
+- No handwriting recognition: type labels.
+- ELK minimizes edge crossings but cannot always avoid them.
+- No self-loops, groups, colors or zoom/pan in v1.
+- Text width in the browser is measured; elsewhere (tests) it is estimated, so
+  exported files may wrap labels a little differently in other tools.
+- PNG export renders through the browser; fonts follow the system font.
+
+## Українською
+
+SketchFlow — редактор схем у браузері: малюєте від руки прямокутники, кола,
+ромби і стрілки, а кнопка **«Вирівняти»** перекладає всю схему: однакові
+розміри, сітка, охайні ортогональні стрілки, плавна анімація. Підпис додає
+подвійний клік. Є збереження у файл, автозбереження в браузері, експорт у SVG,
+PNG, draw.io і Mermaid, робота офлайн. Інтерфейс англійською та українською.
+
+Запуск: `npm ci`, потім `npm run dev`. Тести: `npm test`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
