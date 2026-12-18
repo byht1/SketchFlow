@@ -103,7 +103,11 @@ export interface DiagramEdge {
   waypoints: Vec[];            // bend points from layout; [] = straight
   label: string;
 }
-export interface FreeStroke { id: string; points: Vec[] }
+export interface FreeStroke { id: string; points: Vec[]; pending?: true }
+// pending (file version 5): a raw stroke waiting for Format (Sketch mode or a
+// recognition delay). `ui/formatPending.ts` recognizes all pending strokes as one
+// batch: closed outlines from 2-4 strokes (`recognition/group.ts`), shapes first,
+// then lines/connectors, then lone heads joined to the nearest line by distance.
 export type LayoutDirection = 'DOWN' | 'RIGHT';
 export interface Diagram {
   nodes: Record<string, DiagramNode>;
