@@ -15,3 +15,4 @@ export {
   pickFile,
   readFileText,
 } from './files.ts';
+export { readPreference, writePreference } from './preferences.ts';
