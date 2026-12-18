@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerServiceWorker } from './shared/serviceWorker.ts';
 import { installCanvasTextMeasurer } from './shared/text.ts';
 import { App } from './ui/App.tsx';
 import './ui/styles.css';
@@ -16,12 +17,5 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// Offline use: the production build ships a service worker next to index.html.
-// A relative URL keeps it inside the site's sub-path (e.g. GitHub Pages).
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err: unknown) => {
-      console.warn('SketchFlow: service worker registration failed', err);
-    });
-  });
-}
+// Offline use: the worker sits at the site root, one folder up from the editor.
+registerServiceWorker('../');

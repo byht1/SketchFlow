@@ -1,5 +1,5 @@
 /**
- * WCAG AA contrast of the main theme token pairs, read from the real styles.css.
+ * WCAG AA contrast of the main theme token pairs, read from the real tokens.css.
  * Text needs 4.5:1; non-text graphics (strokes, focus borders) need 3:1.
  */
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 type Rgba = [number, number, number, number];
 
-const css = readFileSync(resolve(process.cwd(), 'src/ui/styles.css'), 'utf8');
+const css = readFileSync(resolve(process.cwd(), 'src/ui/tokens.css'), 'utf8');
 
 function tokens(selector: string): Record<string, string> {
   const start = css.indexOf(`${selector} {`);

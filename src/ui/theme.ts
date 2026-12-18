@@ -1,7 +1,7 @@
 /**
  * Colour theme (pure apart from applyTheme). Modes: follow the OS, or force light
  * or dark. The CSS reads `data-theme` on <html>; see styles.css for the tokens.
- * The inline script in index.html repeats parse + resolve to avoid a flash on load
+ * The inline script in index.html and app/index.html repeats parse + resolve to avoid a flash on load
  * (tests/ui/themeBoot.test.ts keeps both in sync).
  */
 export const THEME_MODES = ['system', 'light', 'dark'] as const;
