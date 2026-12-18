@@ -53,8 +53,22 @@ const DIRECTIONS: readonly LayoutDirection[] = ['DOWN', 'RIGHT'];
 const ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);
 
-const fail = (path: string, problem: string): never => {
-  throw new Error(`Invalid SketchFlow file: ${path} ${problem}.`);
+/** What kind of problem a file has; the UI shows a translated message per code. */
+export type FileErrorCode =
+  'not-json' | 'not-sketchflow' | 'newer-version' | 'too-large' | 'invalid';
+
+/** A file that cannot be opened. `message` is technical English detail; `code` is the category. */
+export class SketchFlowFileError extends Error {
+  readonly code: FileErrorCode;
+  constructor(code: FileErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'SketchFlowFileError';
+    this.code = code;
+  }
+}
+
+const fail = (path: string, problem: string, code: FileErrorCode = 'invalid'): never => {
+  throw new SketchFlowFileError(code, `Invalid SketchFlow file: ${path} ${problem}.`);
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -185,22 +199,24 @@ function parseSettings(v: unknown): Diagram['settings'] {
 export function deserialize(json: string): Diagram {
   if (typeof json !== 'string') fail('input', 'must be text');
   if (json.length > LIMITS.jsonLength)
-    fail('file', `is larger than ${LIMITS.jsonLength} characters`);
+    fail('file', `is larger than ${LIMITS.jsonLength} characters`, 'too-large');
   let data: unknown;
   try {
     data = JSON.parse(json);
   } catch (err) {
-    throw new Error(
+    throw new SketchFlowFileError(
+      'not-json',
       `Invalid SketchFlow file: not valid JSON (${err instanceof Error ? err.message : String(err)}).`,
       { cause: err },
     );
   }
   const file = obj(data, 'file');
   if (file.format !== FILE_FORMAT)
-    fail('format', `must be "${FILE_FORMAT}" (not a SketchFlow file)`);
+    fail('format', `must be "${FILE_FORMAT}" (not a SketchFlow file)`, 'not-sketchflow');
   if (file.version !== FILE_VERSION) {
     if (typeof file.version === 'number' && file.version > FILE_VERSION)
-      throw new Error(
+      throw new SketchFlowFileError(
+        'newer-version',
         `Unsupported SketchFlow file version ${file.version}: this app reads version ${FILE_VERSION}. Update SketchFlow.`,
       );
     fail('version', `must be ${FILE_VERSION}`);

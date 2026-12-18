@@ -1,4 +1,5 @@
 /** Browser file helpers: download a file, pick and read a local file. */
+import { SketchFlowFileError } from '../export/json.ts';
 
 /** Largest file Open accepts (bytes). */
 export const MAX_OPEN_BYTES = 20 * 1024 * 1024;
@@ -43,6 +44,9 @@ export function pickFile(accept: string): Promise<File | null> {
 /** Read a picked file as text; refuses files larger than `maxBytes`. */
 export async function readFileText(file: File, maxBytes = MAX_OPEN_BYTES): Promise<string> {
   if (file.size > maxBytes)
-    throw new Error(`The file is too large (${Math.round(file.size / 1024 / 1024)} MB).`);
+    throw new SketchFlowFileError(
+      'too-large',
+      `The file is too large (${Math.round(file.size / 1024 / 1024)} MB).`,
+    );
   return file.text();
 }
