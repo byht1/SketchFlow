@@ -52,6 +52,9 @@ export const en = {
   themeLight: 'Light',
   themeDark: 'Dark',
   themeTitle: 'Theme: {mode}. Click to switch to {next}.',
+  snapToGuides: 'Snap to alignment guides',
+  snapToGuidesTitle:
+    'Snap to alignment guides: line up with other shapes while moving, resizing or placing. Hold Alt to move freely.',
   recordTitle: 'Record strokes',
   recordKind: 'Expected kind',
   recordCount: 'Recorded',

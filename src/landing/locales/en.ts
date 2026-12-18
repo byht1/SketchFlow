@@ -51,6 +51,9 @@ export const en = {
   featurePortsTitle: 'Fixed connection points',
   featurePortsText:
     'Every shape has four connection points: top, right, bottom and left. Arrows snap to them, stay on them when you move or resize a shape, and keep them through Align.',
+  featureGuidesTitle: 'Smart alignment guides',
+  featureGuidesText:
+    'Move, resize or place a shape by hand and it snaps to the edges and centers of the others, to equal gaps and to equal sizes. Guides show why; hold Alt to move freely.',
   featureToolsTitle: 'Tools and a shape library',
   featureToolsText:
     'Select, erase, draw straight arrows and add text. Drag rounded boxes, cylinders and other shapes from the library, or keep sketching them.',

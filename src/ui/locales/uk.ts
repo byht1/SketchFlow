@@ -54,6 +54,9 @@ export const uk: Dictionary = {
   themeLight: 'Світла',
   themeDark: 'Темна',
   themeTitle: 'Тема: {mode}. Клік перемикає на «{next}».',
+  snapToGuides: 'Прилипання до напрямних',
+  snapToGuidesTitle:
+    'Прилипання до напрямних: вирівнювати фігури за іншими під час переміщення, зміни розміру та додавання. Утримуйте Alt, щоб рухати вільно.',
   recordTitle: 'Запис штрихів',
   recordKind: 'Очікувана фігура',
   recordCount: 'Записано',

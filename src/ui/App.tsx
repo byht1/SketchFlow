@@ -28,6 +28,7 @@ import { HeuristicRecognizer } from '../recognition/heuristic.ts';
 import { labelOf } from '../recognition/label.ts';
 import type { RecognitionLabel, Recognizer } from '../recognition/types.ts';
 import { DiagramDefs, DiagramView } from '../render/DiagramView.tsx';
+import { GuidesOverlay } from '../render/GuidesOverlay.tsx';
 import { edgeLabelBox, edgeLabelCenter } from '../render/labels.ts';
 import { SelectionOverlay } from '../render/SelectionOverlay.tsx';
 import { DotGrid, Ghosts, LiveStroke } from '../render/StrokeLayers.tsx';
@@ -84,10 +85,12 @@ import type { PressTarget } from './toolGestures.ts';
 import { ToolPanel } from './ToolPanel.tsx';
 import {
   gestureGhost,
+  gestureGuides,
   gesturePortSnap,
   gestureResult,
   gestureSelection,
   gestureView,
+  snapGesture,
 } from './toolPreview.ts';
 import { portHints, snapAt } from '../render/portHints.ts';
 import { findBindTarget } from '../model/binding.ts';
@@ -103,6 +106,7 @@ import {
 import type { Tool, ToolState } from './tools.ts';
 import { useCanvasGestures } from './useCanvasGestures.ts';
 import { THEME_COLORS } from './theme.ts';
+import { useSnapPreference } from './snapPreference.ts';
 import { useTheme } from './useTheme.ts';
 import {
   browserStorage,
@@ -242,6 +246,15 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const gestureRef = useRef<Gesture | null>(null);
   // Escape cancelled a library drag that is still held: ignore it until release.
   const dropCancelled = useRef(false);
+  // Smart alignment guides: the stored preference; Alt held turns them off for now.
+  const [snapOn, toggleSnap] = useSnapPreference();
+  const snapOnRef = useRef(snapOn);
+  useLayoutEffect(() => {
+    snapOnRef.current = snapOn;
+  });
+  const altRef = useRef(false);
+  // Repeats the latest drag move, so pressing or releasing Alt re-snaps at once.
+  const resnap = useRef<(() => void) | null>(null);
   // A pencil stroke is in progress.
   const drawingRef = useRef(false);
   // Save/Open for the keyboard handler (set after render, see below).
@@ -301,6 +314,31 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const showGesture = useCallback((g: Gesture | null) => {
     gestureRef.current = g;
     setGesture(g);
+    if (g === null) resnap.current = null;
+  }, []);
+
+  // Alt, from keys and from every pointer event (also library drags), toggles snapping.
+  useEffect(() => {
+    const track = (e: KeyboardEvent | PointerEvent) => {
+      if (altRef.current === e.altKey) return;
+      altRef.current = e.altKey;
+      if (gestureRef.current !== null) resnap.current?.();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      // Mid-gesture Alt only toggles snapping (no browser menu on release).
+      if (e.key === 'Alt' && gestureRef.current !== null) e.preventDefault();
+      track(e);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('pointerdown', track, true);
+    window.addEventListener('pointermove', track, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('pointerdown', track, true);
+      window.removeEventListener('pointermove', track, true);
+    };
   }, []);
 
   const cancelGesture = useCallback(() => {
@@ -562,8 +600,18 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     } else lastTap.current = tap;
   };
 
+  /** `g` snapped to the alignment guides, unless they are off or Alt is held. */
+  const snapped = (g: Gesture): Gesture =>
+    snapGesture(editorRef.current.history.present, g, {
+      enabled: snapOnRef.current && !altRef.current,
+    });
+
+  /** `g` updated with the pointer at `p` (offset from the press point `start`), snapped. */
+  const advance = (g: Gesture, start: Vec, p: Vec, shift: boolean): Gesture =>
+    snapped(follow(g, start, p, shift));
+
   /** `g` updated with the pointer at `p` (offset from the press point `start`). */
-  const advance = (g: Gesture, start: Vec, p: Vec, shift: boolean): Gesture => {
+  const follow = (g: Gesture, start: Vec, p: Vec, shift: boolean): Gesture => {
     const dx = p.x - start.x;
     const dy = p.y - start.y;
     switch (g.kind) {
@@ -572,8 +620,9 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
       case 'resize':
         return { ...g, dx, dy, keepAspect: shift };
       case 'marquee':
-      case 'place':
         return { ...g, end: p };
+      case 'place':
+        return { ...g, start, end: p };
       case 'erase':
         return { ...g, path: [...g.path, p] };
       case 'arrow':
@@ -605,7 +654,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
           finishGesture({ kind: 'erase', path: [p] }, shift);
           break;
         case 'place':
-          finishGesture({ kind: 'place', shape: target.shape, start: p, end: p }, shift);
+          finishGesture(snapped({ kind: 'place', shape: target.shape, start: p, end: p }), shift);
           break;
         case 'text':
           startEditing(p, true);
@@ -665,7 +714,12 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     },
     onDragMove: (_target, start, p, shift) => {
       const g = gestureRef.current;
-      if (g && g.kind !== 'drop') showGesture(advance(g, start, p, shift));
+      if (!g || g.kind === 'drop') return;
+      showGesture(advance(g, start, p, shift));
+      resnap.current = () => {
+        const now = gestureRef.current;
+        if (now && now.kind !== 'drop') showGesture(advance(now, start, p, shift));
+      };
     },
     // The whole gesture is one history entry, pushed on release.
     onDragEnd: (target, start, p, shift) => {
@@ -703,7 +757,11 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     const g = gestureRef.current;
     if (g && g.kind !== 'drop') return;
     if (!g) finishTween();
-    showGesture({ kind: 'drop', shape, center: canvasPointAt(x, y) });
+    showGesture(snapped({ kind: 'drop', shape, center: canvasPointAt(x, y) }));
+    resnap.current = () => {
+      if (gestureRef.current?.kind === 'drop')
+        showGesture(snapped({ kind: 'drop', shape, center: canvasPointAt(x, y) }));
+    };
   };
 
   const onDropShape = (shape: ShapeKind, x: number, y: number) => {
@@ -712,7 +770,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
     dropCancelled.current = false;
     if (cancelled || g?.kind !== 'drop') return;
     showGesture(null);
-    finishGesture({ kind: 'drop', shape, center: canvasPointAt(x, y) }, false);
+    finishGesture(snapped({ kind: 'drop', shape, center: canvasPointAt(x, y) }), false);
   };
 
   const onCancelDrag = () => {
@@ -906,6 +964,8 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         onDismissNotice={() => setNotice(null)}
         themeMode={theme.mode}
         onThemeModeChange={theme.setMode}
+        snapToGuides={snapOn}
+        onToggleSnap={toggleSnap}
       />
       <svg
         ref={svgRef}
@@ -936,6 +996,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
           ghost={gestureGhost(gesture)}
           ports={portDots}
         />
+        <GuidesOverlay guides={gestureGuides(gesture)} />
         <Ghosts ghosts={ghosts} onDone={removeGhost} />
         <LiveStroke points={live} />
       </svg>

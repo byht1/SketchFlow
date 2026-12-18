@@ -45,6 +45,9 @@
   --sf-handle-ring: #ffffff;
   --sf-handle-shadow: rgba(15, 23, 42, 0.35);
   --sf-surface-sunken: #f6f7f9;
+  /* Smart alignment guides while moving, resizing or placing; text on their labels. */
+  --sf-guide: #d0105c;
+  --sf-guide-text: #ffffff;
   font-family:
     system-ui,
     -apple-system,
@@ -89,4 +92,6 @@
   --sf-handle-ring: #ffffff;
   --sf-handle-shadow: rgba(0, 0, 0, 0.6);
   --sf-surface-sunken: #1b1e23;
+  --sf-guide: #ff5c97;
+  --sf-guide-text: #16181d;
 }

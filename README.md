@@ -60,6 +60,13 @@ orthogonal arrows, with a smooth animation.
   one the arrow will snap to is highlighted. With Select, a selected arrow shows
   handles at both ends: drag one to another port or shape, or into empty space
   to detach it.
+- **Smart alignment guides**: when you move, resize or place a shape by hand,
+  it snaps to the edges and centers of the other shapes and free texts (within
+  6 px), to equal gaps between its neighbours in a row or a column, and (when
+  resizing) to the width or height of another shape. Thin guide lines, gap
+  lengths and "same size" marks show what it snapped to. Hold **Alt** to move
+  freely; the magnet button in the toolbar turns snapping off (remembered in the
+  browser).
 - **Align** (Shift+A): layout with [elkjs](https://github.com/kieler/elkjs)
   (`layered`, top-down or left-right), uniform sizes, grid snap, orthogonal
   routes, room for edge labels, animated transition. **Auto** aligns after each
@@ -101,6 +108,7 @@ More: `npm run lint`, `npm run typecheck`, `npm run format`,
 | Pencil / Select / Eraser   | P / V / E                              |
 | Arrow / Text               | A / T                                  |
 | Cancel the current gesture | Escape (also an arrow end drag)        |
+| Move or resize freely      | Hold Alt (no alignment guides)         |
 | Leave the shape tool       | Escape                                 |
 | Clear the selection        | Escape (when nothing else is going on) |
 | Save                       | Ctrl+S                                 |
@@ -297,6 +305,9 @@ real handwriting and prints per-kind accuracy.
 - Text width in the browser is measured; elsewhere (tests) it is estimated, so
   exported files may wrap labels a little differently in other tools.
 - PNG export renders through the browser; fonts follow the system font.
+- Alignment guides use bounding boxes (the top of an ellipse is the top of its
+  box). Free strokes move with a selection but are not snap targets; there is
+  no grid snapping by hand.
 
 ## Українською
 
@@ -307,7 +318,9 @@ SketchFlow — редактор схем у браузері: малюєте в�
 текст), бібліотека фігур (зокрема заокруглений блок, паралелограм і циліндр) та
 кольори ліній, заливки й тексту. Кожна фігура має чотири фіксовані точки
 зʼєднання (зверху, справа, знизу, зліва): стрілки до них прилипають і
-лишаються на них. Є збереження у файл, автозбереження в браузері, експорт у SVG,
+лишаються на них. Розумні напрямні допомагають вирівняти фігури вручну: фігура
+прилипає до країв і центрів інших, до рівних відступів і однакових розмірів (Alt
+вимикає прилипання). Є збереження у файл, автозбереження в браузері, експорт у SVG,
 PNG, draw.io і Mermaid, робота офлайн. Світла і темна теми (або як у системі),
 інтерфейс англійською, німецькою та українською.
 

@@ -102,6 +102,10 @@ const PAIRS: [string, string, number][] = [
   ['--sf-accent-text', '--sf-accent-soft', 4.5],
   ['--sf-live', '--sf-surface-sunken', 3],
   ['--sf-error', '--sf-surface-sunken', 3],
+  // Smart alignment guides on the canvas and on shapes; the gap and size labels.
+  ['--sf-guide', '--sf-bg', 3],
+  ['--sf-guide', '--sf-node-fill', 3],
+  ['--sf-guide-text', '--sf-guide', 4.5],
 ];
 
 describe('theme contrast (WCAG AA)', () => {

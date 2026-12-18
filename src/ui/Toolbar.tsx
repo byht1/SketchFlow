@@ -4,6 +4,7 @@ import { LANGUAGE_NAMES, LANGUAGES, parseLanguage } from './i18n.ts';
 import type { MessageKey } from './i18n.ts';
 import { useI18n, useT } from './i18nContext.ts';
 import type { Notice } from './notice.ts';
+import { SnapToggle } from './SnapToggle.tsx';
 import { nextThemeMode } from './theme.ts';
 import type { ThemeMode } from './theme.ts';
 
@@ -34,6 +35,9 @@ export interface ToolbarProps {
   onDismissNotice: () => void;
   themeMode: ThemeMode;
   onThemeModeChange: (mode: ThemeMode) => void;
+  /** "Snap to alignment guides" preference. */
+  snapToGuides: boolean;
+  onToggleSnap: () => void;
 }
 
 const EXPORT_ITEMS: [ExportKind, MessageKey][] = [
@@ -217,6 +221,7 @@ export function Toolbar(props: ToolbarProps) {
         </button>
       </div>
       <div className="sf-actions" role="group" aria-label={t('groupSettings')}>
+        <SnapToggle on={props.snapToGuides} onToggle={props.onToggleSnap} />
         <ThemeToggle mode={props.themeMode} onChange={props.onThemeModeChange} />
         <LanguageSelect />
       </div>

@@ -50,6 +50,9 @@ export const de: LandingDictionary = {
   featurePortsTitle: 'Feste Verbindungspunkte',
   featurePortsText:
     'Jede Form hat vier Verbindungspunkte: oben, rechts, unten und links. Pfeile rasten dort ein, bleiben beim Verschieben und Skalieren daran und behalten sie auch beim Ausrichten.',
+  featureGuidesTitle: 'Intelligente Hilfslinien',
+  featureGuidesText:
+    'Verschieben, skalieren oder platzieren Sie eine Form von Hand: Sie rastet an Kanten und Mitten anderer Formen, an gleichen Abständen und gleichen Größen ein. Hilfslinien zeigen den Grund; mit gedrückter Alt-Taste bewegen Sie frei.',
   featureToolsTitle: 'Werkzeuge und Formenbibliothek',
   featureToolsText:
     'Auswählen, radieren, gerade Pfeile ziehen und Text setzen. Ziehen Sie abgerundete Kästen, Zylinder und andere Formen aus der Bibliothek oder zeichnen Sie sie weiter von Hand.',
