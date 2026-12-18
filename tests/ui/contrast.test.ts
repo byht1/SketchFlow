@@ -74,6 +74,9 @@ const PAIRS: [string, string, number][] = [
   ['--sf-error', '--sf-panel', 4.5],
   ['--sf-ok', '--sf-panel', 4.5],
   ['--sf-miss', '--sf-panel', 4.5],
+  // Landing page: links on the page, the primary button (page colour on accent).
+  ['--sf-accent-text', '--sf-bg', 4.5],
+  ['--sf-bg', '--sf-accent-text', 4.5],
   // Non-text: strokes, arrowheads, the live stroke and selection on the canvas.
   ['--sf-ink', '--sf-node-fill', 3],
   ['--sf-ink-soft', '--sf-bg', 3],

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { landingPlugin } from './scripts/vite-plugin-landing.ts';
 import { serviceWorkerPlugin } from './scripts/vite-plugin-sw.ts';
 
 const root = import.meta.dirname;
@@ -9,8 +10,9 @@ const root = import.meta.dirname;
 // sub-path, e.g. GitHub Pages (https://<user>.github.io/SketchFlow/).
 export default defineConfig({
   base: './',
-  // The service worker (offline use) is generated after the build; see the plugin.
-  plugins: [react(), serviceWorkerPlugin()],
+  // The landing page is rendered at build time; the service worker (offline use)
+  // is generated after the build. See the plugins.
+  plugins: [react(), landingPlugin(), serviceWorkerPlugin()],
   build: {
     // ELK (~1.5 MB) loads lazily: as a worker script, or as the main-thread
     // fallback chunk only if the worker cannot start.

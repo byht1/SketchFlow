@@ -10,7 +10,7 @@ import { parseThemeMode, resolveTheme, THEME_COLORS, THEME_KEY } from '../../src
 
 afterEach(() => vi.unstubAllGlobals());
 
-const PAGES = ['app/index.html'];
+const PAGES = ['index.html', 'app/index.html'];
 
 for (const page of PAGES) {
   const html = readFileSync(resolve(process.cwd(), page), 'utf8');

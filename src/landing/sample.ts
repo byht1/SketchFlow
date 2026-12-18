@@ -18,6 +18,9 @@ export interface SampleLabels {
   no: string;
 }
 
+/** The laid-out sample per language (computed at build time, see sampleLayout.ts). */
+export type AlignedSamples = Record<Language, Diagram>;
+
 export const sampleLabels = (lang: Language): SampleLabels => ({
   idea: landingText(lang, 'sampleIdea'),
   sketch: landingText(lang, 'sampleSketch'),
