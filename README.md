@@ -42,7 +42,17 @@ orthogonal arrows, with a smooth animation.
   canvas. The tool returns to Select after one shape; hold Shift to place more.
 - **Colours**: select elements and set the line, fill and text colour. Each has
   _Auto_ (follows the theme), 8 presets that read well in both themes, and a
-  custom colour. Every export keeps the colours.
+  colour picker (the swatch at the end of the row). The picker has a
+  saturation/brightness area, hue and **opacity** sliders, hex input (`#rgb`,
+  `#rgba`, `#rrggbb` or `#rrggbbaa`, with or without `#`; Enter applies), an
+  opacity field in percent and, in Chromium browsers, an eyedropper. Every
+  control works with the keyboard (arrow keys; Shift for steps of 10). Changes
+  preview live; closing the picker (Done, a click outside, the swatch again)
+  makes one undo step, Escape discards them. On a phone the picker is a bottom
+  sheet. **My colors** keeps the last 16 colours you made in the picker, in
+  every diagram (right-click, Delete or × removes one). A fill preset keeps the
+  opacity of a semi-transparent fill; other presets are opaque. Every export
+  keeps the colours and their opacity.
 - **Fixed connection points**: every shape has four ports, at the top, right,
   bottom and left (see [Connection points](#connection-points)). Arrows bind to
   the shapes they start or end on, snap to a port, and stay on it when you move
@@ -244,25 +254,33 @@ real handwriting and prints per-kind accuracy.
 
 ### File formats
 
-- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 3, "diagram": … }`.
+- `*.sketchflow.json`: `{ "format": "sketchflow", "version": 4, "diagram": … }`.
   Version 2 adds free text (`diagram.texts`) and an optional `style` per
   element (`stroke`, `fill`, `text` as `#rrggbb`; no value means Auto). Version 3
   adds connection points: an arrow end bound to a shape has `port` (`N`, `E`,
   `S` or `W`, required) and may have `portLocked: true`. Version 1 and 2 files
   still open: each bound end gets the port the snapping rule picks from its
   stored point, and an old layout route that does not run port to port is
-  dropped (press Align again). Opening validates every field; an arrow end bound
+  dropped (press Align again). Version 4 adds opacity: a colour may also be
+  `#rrggbbaa` (lower case; a fully opaque colour is always `#rrggbb`). Files of
+  versions 1 to 3 open with their colours as they are; older apps refuse
+  version 4 files. Opening validates every field; an arrow end bound
   to a missing shape is unbound instead of failing.
-- SVG and PNG: explicit colours as set; Auto colours use the light palette.
+- SVG and PNG: explicit colours as set; Auto colours use the light palette. A
+  semi-transparent colour is `#rrggbb` plus `fill-opacity`/`stroke-opacity`, and
+  arrowheads match their arrow's colour and opacity.
 - draw.io: uncompressed XML. Arrow ends are pinned to their ports
   (`exitX`/`exitY`, `entryX`/`entryY` with `exitPerimeter=0`/`entryPerimeter=0`);
   arrows between two shapes are orthogonal and keep their bends. Free strokes become unconnected curved lines; free text becomes text
   cells. New shapes use native draw.io styles (`rounded=1;arcSize=50`,
   `shape=parallelogram`, `shape=cylinder3`); colours map to `strokeColor`,
-  `fillColor` and `fontColor`.
+  `fillColor` and `fontColor`, opacity to `strokeOpacity`, `fillOpacity` and
+  `textOpacity` (0–100).
 - Mermaid: `flowchart TD`/`LR`; ellipses become stadium nodes `(["…"])`,
   rounded rectangles `("…")`, parallelograms `[/"…"/]` and cylinders `[("…")]`.
-  Colours become `style` and `linkStyle` lines. Arrows not connected at both
+  Colours become `style` and `linkStyle` lines; opacity becomes
+  `stroke-opacity`/`fill-opacity` (Mermaid rejects `rgba(…)`), text colour
+  stays `#rrggbbaa`. Arrows not connected at both
   ends, free strokes and free text are skipped, with a `%%` comment. Mermaid
   cannot express connection points; it picks its own.
 

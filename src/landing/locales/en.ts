@@ -56,7 +56,7 @@ export const en = {
     'Select, erase, draw straight arrows and add text. Drag rounded boxes, cylinders and other shapes from the library, or keep sketching them.',
   featureColorsTitle: 'Colours',
   featureColorsText:
-    'Give lines, fills and text a colour of their own. The presets read well in light and dark themes, and every export keeps them.',
+    'Give lines, fills and text a colour of their own, with opacity. Pick one in the colour picker or take a preset that reads well in light and dark themes. Your colours stay at hand, and every export keeps them.',
   featureHistoryTitle: 'Undo and redo',
   featureHistoryText:
     'Every stroke, move, label and layout can be undone. One undo reverts a stroke together with its automatic layout.',

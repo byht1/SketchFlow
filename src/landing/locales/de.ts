@@ -55,7 +55,7 @@ export const de: LandingDictionary = {
     'Auswählen, radieren, gerade Pfeile ziehen und Text setzen. Ziehen Sie abgerundete Kästen, Zylinder und andere Formen aus der Bibliothek oder zeichnen Sie sie weiter von Hand.',
   featureColorsTitle: 'Farben',
   featureColorsText:
-    'Linien, Füllungen und Text bekommen eigene Farben. Die Vorgaben sind im hellen und dunklen Design gut lesbar, und jeder Export übernimmt sie.',
+    'Linien, Füllungen und Text bekommen eigene Farben, auch mit Deckkraft. Wählen Sie im Farbwähler oder nehmen Sie eine Vorgabe, die im hellen und dunklen Design gut lesbar ist. Ihre Farben bleiben griffbereit, und jeder Export übernimmt sie.',
   featureHistoryTitle: 'Rückgängig und Wiederholen',
   featureHistoryText:
     'Jeder Strich, jede Verschiebung, Beschriftung und Anordnung lässt sich zurücknehmen. Ein Schritt zurück entfernt einen Strich samt automatischem Layout.',
