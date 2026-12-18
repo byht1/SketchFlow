@@ -1,5 +1,5 @@
 import type { Rect, Vec } from '../geometry/types.ts';
-import type { ShapeKind } from '../recognition/types.ts';
+import type { ShapeKind } from './shapeKinds.ts';
 
 export interface DiagramNode {
   id: string;

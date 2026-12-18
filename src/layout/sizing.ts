@@ -2,7 +2,7 @@
  * Uniform node sizes for layout: one standard size per shape kind, widened to fit
  * the label. Pure; no ELK here.
  */
-import type { ShapeKind } from '../recognition/types.ts';
+import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Diagram } from '../model/types.ts';
 import { CHAR_WIDTH, LINE_HEIGHT, textWidth, wrapText } from '../shared/text.ts';
 
@@ -25,16 +25,24 @@ export const STANDARD_SIZE: Record<ShapeKind, Size> = {
   rectangle: { width: 160, height: 64 },
   ellipse: { width: 144, height: 72 },
   diamond: { width: 128, height: 96 },
+  rounded: { width: 160, height: 64 },
+  parallelogram: { width: 176, height: 64 },
+  cylinder: { width: 112, height: 80 },
 };
 
 /**
- * Width a label needs inside a shape: horizontal padding for a rectangle; an
- * ellipse or a diamond leaves less room at the text's height, so scale up.
+ * Width a label needs inside a shape: horizontal padding for a rectangle (more
+ * for the pill ends and slanted sides, more vertical padding for the cylinder
+ * caps); an ellipse or a diamond leaves less room at the text's height, so scale up.
  */
 export const LABEL_FIT: Record<ShapeKind, { scale: number; padding: number; vpadding: number }> = {
   rectangle: { scale: 1, padding: 32, vpadding: 16 },
   ellipse: { scale: 1.42, padding: 24, vpadding: 12 },
   diamond: { scale: 1.8, padding: 24, vpadding: 12 },
+  // The pill's round ends, the slanted sides and the caps take room from the text.
+  rounded: { scale: 1, padding: 48, vpadding: 16 },
+  parallelogram: { scale: 1, padding: 64, vpadding: 16 },
+  cylinder: { scale: 1, padding: 24, vpadding: 36 },
 };
 
 /** Width available to label text inside a node of `shape` that is `width` wide. */

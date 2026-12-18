@@ -4,7 +4,7 @@
  */
 import type { Rect, Vec } from '../geometry/types.ts';
 import { distance } from '../geometry/vec.ts';
-import type { ShapeKind } from '../recognition/types.ts';
+import type { ShapeKind } from './shapeKinds.ts';
 import { createId } from '../shared/id.ts';
 import type { Diagram, DiagramEdge, DiagramNode, FreeStroke } from './types.ts';
 

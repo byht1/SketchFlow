@@ -1,7 +1,7 @@
 import type { Vec } from '../../src/geometry';
 import { emptyDiagram } from '../../src/model';
 import type { Diagram, DiagramEdge, DiagramNode, LayoutDirection } from '../../src/model';
-import type { ShapeKind } from '../../src/recognition';
+import type { ShapeKind } from '../../src/model';
 
 export const node = (
   id: string,

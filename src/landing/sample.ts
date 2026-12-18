@@ -4,7 +4,7 @@
  * diagram run through the editor's own layout (see sampleLayout.ts).
  */
 import type { Diagram, DiagramEdge, DiagramNode } from '../model/types.ts';
-import type { ShapeKind } from '../recognition/types.ts';
+import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Language } from '../ui/i18n.ts';
 import { landingText } from './i18n.ts';
 

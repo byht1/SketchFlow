@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addEdge, addNode, createEdge, emptyDiagram } from '../../src/model';
 import type { Diagram, DiagramEdge, DiagramNode } from '../../src/model';
 import { edgePolyline } from '../../src/render/edgeGeometry';
-import type { ShapeKind } from '../../src/recognition';
+import type { ShapeKind } from '../../src/model';
 
 const node = (id: string, shape: ShapeKind, x: number, y: number): DiagramNode => ({
   id,

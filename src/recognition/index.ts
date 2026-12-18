@@ -1,4 +1,4 @@
-export type { Recognition, RecognitionLabel, Recognizer, ShapeKind } from './types.ts';
+export type { Recognition, RecognitionLabel, Recognizer, RecognizedShapeKind } from './types.ts';
 export { MIN_CONFIDENCE } from './types.ts';
 export { HeuristicRecognizer, THRESHOLDS, fitClosedShapes } from './heuristic.ts';
 export type { ShapeFit } from './heuristic.ts';

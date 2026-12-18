@@ -17,7 +17,8 @@ import type {
   FreeStroke,
   LayoutDirection,
 } from '../model/types.ts';
-import type { ShapeKind } from '../recognition/types.ts';
+import { SHAPE_KINDS } from '../model/shapeKinds.ts';
+import type { ShapeKind } from '../model/shapeKinds.ts';
 
 export const FILE_FORMAT = 'sketchflow';
 export const FILE_VERSION = 1;
@@ -48,7 +49,7 @@ export function serialize(d: Diagram): string {
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
-const SHAPES: readonly ShapeKind[] = ['rectangle', 'ellipse', 'diamond'];
+const SHAPES: readonly ShapeKind[] = SHAPE_KINDS;
 const DIRECTIONS: readonly LayoutDirection[] = ['DOWN', 'RIGHT'];
 const ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);

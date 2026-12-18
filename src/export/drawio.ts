@@ -1,7 +1,9 @@
 /**
  * draw.io / diagrams.net export: an uncompressed `.drawio` XML file.
  *
- * - Nodes become vertices (rounded rectangle, ellipse, rhombus).
+ * - Nodes become vertices with native styles: rectangle (slightly rounded), pill
+ *   (`rounded=1;arcSize=50`), ellipse, rhombus, `shape=parallelogram`,
+ *   `shape=cylinder3`.
  * - Edges become edge cells: `source`/`target` for bound ends, `sourcePoint` /
  *   `targetPoint` for unbound ends. A laid-out edge keeps its route: inner
  *   waypoints go to `<Array as="points">`, and a route end that lies on a node's
@@ -14,14 +16,34 @@
  */
 import { pathLength, resample } from '../geometry/path.ts';
 import type { Vec } from '../geometry/types.ts';
+import { cylinderCap, parallelogramSlant } from '../model/shapeOutline.ts';
+import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Diagram, DiagramEdge, DiagramNode } from '../model/types.ts';
 import { escapeXml, fmt } from './xml.ts';
 
-const VERTEX_STYLE: Record<DiagramNode['shape'], string> = {
+/** Native draw.io style per shape kind (size-dependent parts are added in `vertexStyle`). */
+export const VERTEX_STYLE: Record<ShapeKind, string> = {
   rectangle: 'rounded=1;whiteSpace=wrap;html=1;',
+  rounded: 'rounded=1;arcSize=50;whiteSpace=wrap;html=1;',
   ellipse: 'ellipse;whiteSpace=wrap;html=1;',
   diamond: 'rhombus;whiteSpace=wrap;html=1;',
+  parallelogram:
+    'shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;whiteSpace=wrap;html=1;',
+  cylinder: 'shape=cylinder3;boundedLbl=1;backgroundOutline=1;whiteSpace=wrap;html=1;',
 };
+
+/** Style of a vertex: the kind's style plus the slant or cap size, so draw.io draws it like SketchFlow. */
+export function vertexStyle(n: DiagramNode): string {
+  const base = VERTEX_STYLE[n.shape];
+  switch (n.shape) {
+    case 'parallelogram':
+      return `${base}size=${fmt(parallelogramSlant(n.bounds))};`;
+    case 'cylinder':
+      return `${base}size=${fmt(cylinderCap(n.bounds))};`;
+    default:
+      return base;
+  }
+}
 
 /** Max points kept from a free stroke. */
 const MAX_STROKE_POINTS = 60;
@@ -66,7 +88,7 @@ export function sideFraction(n: DiagramNode, p: Vec): { x: number; y: number } |
 function vertex(n: DiagramNode): string {
   const { x, y, width, height } = n.bounds;
   return (
-    `<mxCell id="${cellId('node', n.id)}" value="${escapeXml(htmlLabel(n.label))}" style="${VERTEX_STYLE[n.shape]}" vertex="1" parent="1">` +
+    `<mxCell id="${cellId('node', n.id)}" value="${escapeXml(htmlLabel(n.label))}" style="${vertexStyle(n)}" vertex="1" parent="1">` +
     `<mxGeometry x="${fmt(x)}" y="${fmt(y)}" width="${fmt(width)}" height="${fmt(height)}" as="geometry"/></mxCell>`
   );
 }

@@ -33,6 +33,14 @@ body,
   stroke-width: 2;
 }
 
+/* The front edge of a cylinder's top cap. */
+.sf-node-detail {
+  fill: none;
+  stroke: var(--sf-ink);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
 .sf-edge,
 .sf-free,
 .sf-live,

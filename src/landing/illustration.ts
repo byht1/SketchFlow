@@ -16,6 +16,8 @@ import type { Diagram, DiagramNode } from '../model/types.ts';
 import { edgePolyline } from '../render/edgeGeometry.ts';
 import { edgeLabelBox, nodeLabelLayout } from '../render/labels.ts';
 import { smoothPath } from '../render/paths.ts';
+import { shapeSvg } from '../render/shapeSvg.ts';
+import type { SvgElement } from '../render/shapeSvg.ts';
 import { EDGE_FONT_SIZE, FONT_SIZE } from '../shared/text.ts';
 
 export interface IllustrationOptions {
@@ -54,20 +56,14 @@ const polylinePath = (pts: readonly Vec[]): string =>
 const order = (i: number): string => ` style="--i:${i}"`;
 
 function nodeShape(n: DiagramNode, i: number): string {
-  const { x, y, width, height } = n.bounds;
   const attrs = `class="sf-ill-node"${order(i)}`;
-  switch (n.shape) {
-    case 'rectangle':
-      return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(width)}" height="${fmt(height)}" rx="6" ${attrs}/>`;
-    case 'ellipse':
-      return `<ellipse cx="${fmt(x + width / 2)}" cy="${fmt(y + height / 2)}" rx="${fmt(width / 2)}" ry="${fmt(height / 2)}" ${attrs}/>`;
-    case 'diamond': {
-      const pts = outlinePolygon(n)
-        .map((p) => `${fmt(p.x)},${fmt(p.y)}`)
-        .join(' ');
-      return `<polygon points="${pts}" ${attrs}/>`;
-    }
-  }
+  const { body, detail } = shapeSvg(n.shape, n.bounds);
+  const el = (e: SvgElement, cls: string) =>
+    `<${e.tag} ${Object.entries(e.attrs)
+      .map(([k, v]) => `${k}="${escapeXml(v)}"`)
+      .join(' ')} ${cls}/>`;
+  const body0 = el(body, attrs);
+  return detail ? body0 + el(detail, `class="sf-ill-node sf-ill-detail"${order(i)}`) : body0;
 }
 
 const text = (cls: string, size: number, inner: string, extra = ''): string =>

@@ -6,7 +6,7 @@ import {
   nodeCenter,
   outlinePointToward,
 } from '../../src/model/shapeGeometry';
-import type { ShapeKind } from '../../src/recognition';
+import type { ShapeKind } from '../../src/model';
 
 const node = (shape: ShapeKind, x = 0, y = 0, width = 200, height = 100): DiagramNode => ({
   id: `n-${shape}`,

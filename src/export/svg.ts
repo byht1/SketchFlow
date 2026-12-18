@@ -9,6 +9,8 @@ import type { Diagram, DiagramNode } from '../model/types.ts';
 import { edgePolyline } from '../render/edgeGeometry.ts';
 import { edgeLabelBox, nodeLabelLayout } from '../render/labels.ts';
 import { smoothPath } from '../render/paths.ts';
+import { shapeSvg } from '../render/shapeSvg.ts';
+import type { SvgElement } from '../render/shapeSvg.ts';
 import { EDGE_FONT_SIZE, FONT_FAMILY, FONT_SIZE } from '../shared/text.ts';
 import { escapeXml, fmt } from './xml.ts';
 
@@ -49,28 +51,16 @@ export function contentBounds(d: Diagram): Rect | null {
   return union(rects);
 }
 
+const element = (el: SvgElement, paint: string): string =>
+  `<${el.tag} ${Object.entries(el.attrs)
+    .map(([k, v]) => `${k}="${escapeXml(v)}"`)
+    .join(' ')} ${paint}/>`;
+
 function nodeShape(n: DiagramNode): string {
-  const { x, y, width, height } = n.bounds;
-  const paint = `fill="${SVG_COLORS.nodeFill}" stroke="${SVG_COLORS.ink}" stroke-width="2"`;
-  switch (n.shape) {
-    case 'rectangle':
-      return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(width)}" height="${fmt(height)}" rx="6" ${paint}/>`;
-    case 'ellipse':
-      return `<ellipse cx="${fmt(x + width / 2)}" cy="${fmt(y + height / 2)}" rx="${fmt(width / 2)}" ry="${fmt(height / 2)}" ${paint}/>`;
-    case 'diamond': {
-      const cx = x + width / 2;
-      const cy = y + height / 2;
-      const pts = [
-        [cx, y],
-        [x + width, cy],
-        [cx, y + height],
-        [x, cy],
-      ]
-        .map(([px, py]) => `${fmt(px!)},${fmt(py!)}`)
-        .join(' ');
-      return `<polygon points="${pts}" ${paint}/>`;
-    }
-  }
+  const { body, detail } = shapeSvg(n.shape, n.bounds);
+  const stroke = `stroke="${SVG_COLORS.ink}" stroke-width="2"`;
+  const out = element(body, `fill="${SVG_COLORS.nodeFill}" ${stroke}`);
+  return detail ? `${out}\n${element(detail, `fill="none" ${stroke}`)}` : out;
 }
 
 const textAttrs = (size: number) =>

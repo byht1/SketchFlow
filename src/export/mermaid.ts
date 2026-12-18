@@ -4,9 +4,11 @@
  * - `flowchart TD` for top-down layouts, `flowchart LR` for left-right.
  * - Ids are short and stable: n1, n2, … in reading order (top to bottom, then
  *   left to right by node center).
- * - Shapes: rectangle `n1["…"]`, diamond `n1{"…"}`, ellipse as a stadium
- *   `n1(["…"])` — the rounded terminator reads like a wide ellipse and is the
- *   usual start/end symbol; Mermaid's circle would force a round node.
+ * - Shapes: rectangle `n1["…"]`, rounded (pill) `n1("…")`, diamond `n1{"…"}`,
+ *   parallelogram `n1[/"…"/]`, cylinder (database) `n1[("…")]`, ellipse as a
+ *   stadium `n1(["…"])` — it reads like a wide ellipse; Mermaid's circle would
+ *   force a round node. Mermaid's rounded box is the closest match for the pill,
+ *   so every kind keeps a distinct syntax.
  * - Edges: `-->` for arrows, `---` for lines, labels as `-->|"…"|`.
  * - Edges not bound to two nodes, and free strokes, cannot be expressed; they are
  *   skipped and counted in a `%%` comment.
@@ -39,7 +41,7 @@ export function readingOrder(d: Diagram): DiagramNode[] {
   });
 }
 
-function nodeLine(id: string, n: DiagramNode): string {
+export function nodeLine(id: string, n: DiagramNode): string {
   const text = `"${mermaidText(n.label)}"`;
   switch (n.shape) {
     case 'rectangle':
@@ -48,6 +50,12 @@ function nodeLine(id: string, n: DiagramNode): string {
       return `  ${id}([${text}])`;
     case 'diamond':
       return `  ${id}{${text}}`;
+    case 'rounded':
+      return `  ${id}(${text})`;
+    case 'parallelogram':
+      return `  ${id}[/${text}/]`;
+    case 'cylinder':
+      return `  ${id}[(${text})]`;
   }
 }
 

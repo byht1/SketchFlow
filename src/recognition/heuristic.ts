@@ -14,7 +14,7 @@ import {
   sub,
 } from '../geometry/index.ts';
 import type { Stroke } from '../input/types.ts';
-import type { Recognition, Recognizer, ShapeKind } from './types.ts';
+import type { Recognition, Recognizer, RecognizedShapeKind } from './types.ts';
 
 /**
  * Thresholds of the heuristic recognizer. Sizes are in CSS px; ratios are unitless.
@@ -53,7 +53,7 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 type ShapeRecognition = Extract<Recognition, { kind: 'shape' }>;
 
 export interface ShapeFit {
-  shape: ShapeKind;
+  shape: RecognizedShapeKind;
   /** Mean symmetric distance between stroke and outline, divided by the mean side. */
   error: number;
   bounds: Rect;
@@ -80,7 +80,7 @@ function dedupe(points: readonly Vec[]): Vec[] {
 
 // ---------- closed shapes ----------
 
-function outline(shape: ShapeKind, r: Rect): Vec[] {
+function outline(shape: RecognizedShapeKind, r: Rect): Vec[] {
   const { x, y, width: w, height: h } = r;
   if (shape === 'rectangle') {
     return [
@@ -118,7 +118,7 @@ function symmetricError(points: Vec[], poly: Vec[], scale: number): number {
 export function fitClosedShapes(points: readonly Vec[]): ShapeFit[] {
   const pts = resample(points, FIT_SAMPLES);
   const center = rectCenter(boundingBox(pts));
-  const best = new Map<ShapeKind, ShapeFit>();
+  const best = new Map<RecognizedShapeKind, ShapeFit>();
   const { maxRotationDeg, rotationStepDeg } = THRESHOLDS;
   for (let deg = -maxRotationDeg; deg <= maxRotationDeg; deg += rotationStepDeg) {
     const rad = (deg * Math.PI) / 180;

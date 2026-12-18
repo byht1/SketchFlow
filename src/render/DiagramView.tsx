@@ -1,8 +1,9 @@
-import { memo } from 'react';
+import { createElement, memo } from 'react';
 import type { Diagram, DiagramEdge, DiagramNode, FreeStroke } from '../model/types.ts';
 import { edgePolyline } from './edgeGeometry.ts';
 import { edgeLabelBox, nodeLabelLayout } from './labels.ts';
-import { diamondPoints, smoothPath } from './paths.ts';
+import { smoothPath } from './paths.ts';
+import { shapeSvg } from './shapeSvg.ts';
 
 export const ARROW_MARKER_ID = 'sf-arrowhead';
 
@@ -27,25 +28,14 @@ export function DiagramDefs() {
 }
 
 function NodeShape({ node }: { node: DiagramNode }) {
-  const { x, y, width, height } = node.bounds;
-  switch (node.shape) {
-    case 'rectangle':
-      return (
-        <rect className="sf-node sf-appear" x={x} y={y} width={width} height={height} rx={6} />
-      );
-    case 'ellipse':
-      return (
-        <ellipse
-          className="sf-node sf-appear"
-          cx={x + width / 2}
-          cy={y + height / 2}
-          rx={width / 2}
-          ry={height / 2}
-        />
-      );
-    case 'diamond':
-      return <polygon className="sf-node sf-appear" points={diamondPoints(node.bounds)} />;
-  }
+  const { body, detail } = shapeSvg(node.shape, node.bounds);
+  return (
+    <>
+      {createElement(body.tag, { ...body.attrs, className: 'sf-node sf-appear' })}
+      {detail &&
+        createElement(detail.tag, { ...detail.attrs, className: 'sf-node-detail sf-appear' })}
+    </>
+  );
 }
 
 function NodeLabel({ node }: { node: DiagramNode }) {

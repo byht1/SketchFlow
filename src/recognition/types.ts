@@ -1,10 +1,14 @@
 import type { Rect, Vec } from '../geometry/types.ts';
 import type { Stroke } from '../input/types.ts';
 
-export type ShapeKind = 'rectangle' | 'ellipse' | 'diamond';
+/**
+ * Shapes the recognizer can produce. The model has more kinds (`ShapeKind` in
+ * model/shapeKinds.ts) that come only from the shape library.
+ */
+export type RecognizedShapeKind = 'rectangle' | 'ellipse' | 'diamond';
 
 export type Recognition =
-  | { kind: 'shape'; shape: ShapeKind; bounds: Rect; confidence: number }
+  | { kind: 'shape'; shape: RecognizedShapeKind; bounds: Rect; confidence: number }
   | { kind: 'line'; from: Vec; to: Vec; confidence: number }
   /** Head at `to`. */
   | { kind: 'arrow'; from: Vec; to: Vec; confidence: number }
@@ -21,4 +25,4 @@ export interface Recognizer {
 export const MIN_CONFIDENCE = 0.6;
 
 /** Flat label used by fixtures and tests: shape kinds are spelled out. */
-export type RecognitionLabel = ShapeKind | 'line' | 'arrow' | 'arrowhead' | 'unknown';
+export type RecognitionLabel = RecognizedShapeKind | 'line' | 'arrow' | 'arrowhead' | 'unknown';
