@@ -15,3 +15,13 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// Offline use: the production build ships a service worker next to index.html.
+// A relative URL keeps it inside the site's sub-path (e.g. GitHub Pages).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err: unknown) => {
+      console.warn('SketchFlow: service worker registration failed', err);
+    });
+  });
+}
