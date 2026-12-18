@@ -88,6 +88,7 @@ describe('diagram ops', () => {
     const c = clearDiagram(d);
     expect(c.nodes).toEqual({});
     expect(c.settings).toEqual({ direction: 'RIGHT', autoLayout: true });
+    expect(clearDiagram(c)).toBe(c);
   });
 
   it('generates unique ids', () => {

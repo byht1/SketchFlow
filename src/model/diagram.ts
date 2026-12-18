@@ -79,7 +79,12 @@ export function convertLineToArrow(d: Diagram, edgeId: string, from: Vec, to: Ve
   });
 }
 
-/** Remove all content; settings stay. */
+/** Remove all content; settings stay. Returns `d` itself if it is already empty (a no-op). */
 export function clearDiagram(d: Diagram): Diagram {
+  if (isDiagramEmpty(d)) return d;
   return { ...emptyDiagram(), settings: { ...d.settings } };
 }
+
+export const isDiagramEmpty = (d: Diagram): boolean =>
+  Object.keys(d.nodes).length + Object.keys(d.edges).length + Object.keys(d.freeStrokes).length ===
+  0;
