@@ -615,6 +615,30 @@ button.sf-swatch-auto:hover:not(:disabled) {
   stroke-width: 2;
 }
 
+/* Smart alignment guides: crisp 1 px lines, crosses at the aligned points. */
+.sf-guide-line,
+.sf-guide-mark {
+  fill: none;
+  stroke: var(--sf-guide);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.sf-guide-mark {
+  shape-rendering: geometricPrecision;
+}
+
+.sf-guide-label rect {
+  fill: var(--sf-guide);
+}
+
+.sf-guide-label text {
+  fill: var(--sf-guide-text);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .sf-marquee {
   fill: var(--sf-marquee-fill);
   stroke: var(--sf-live);

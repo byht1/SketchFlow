@@ -38,6 +38,9 @@
   /* Connection point dots while an edge end is placed; the port it will snap to. */
   --sf-port: #64748b;
   --sf-port-active: #db2777;
+  /* Smart alignment guides while moving, resizing or placing; text on their labels. */
+  --sf-guide: #d0105c;
+  --sf-guide-text: #ffffff;
   font-family:
     system-ui,
     -apple-system,
@@ -76,4 +79,6 @@
   --sf-swatch-border: rgba(255, 255, 255, 0.28);
   --sf-port: #94a3b8;
   --sf-port-active: #f472b6;
+  --sf-guide: #ff5c97;
+  --sf-guide-text: #16181d;
 }

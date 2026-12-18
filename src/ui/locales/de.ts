@@ -55,6 +55,9 @@ export const de: Dictionary = {
   themeLight: 'Hell',
   themeDark: 'Dunkel',
   themeTitle: 'Farbschema: {mode}. Klicken für „{next}“.',
+  snapToGuides: 'An Hilfslinien ausrichten',
+  snapToGuidesTitle:
+    'An Hilfslinien ausrichten: Formen beim Verschieben, Skalieren und Einfügen an anderen ausrichten. Halten Sie Alt gedrückt, um frei zu verschieben.',
   recordTitle: 'Striche aufzeichnen',
   recordKind: 'Erwartete Form',
   recordCount: 'Aufgezeichnet',
