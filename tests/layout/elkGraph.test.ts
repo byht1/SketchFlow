@@ -3,6 +3,7 @@ import type { ElkNode } from 'elkjs/lib/elk-api.js';
 import {
   fromElkResult,
   isGraphEdge,
+  labelId,
   modelOrder,
   nodeSizes,
   ownWidth,
@@ -36,6 +37,21 @@ describe('nodeSizes', () => {
     expect(sizes.c).toEqual(STANDARD_SIZE.ellipse);
   });
 
+  it('makes a node taller when its wrapped label needs more lines', () => {
+    const long = 'word '.repeat(80).trim();
+    const d = diagram([node('a', 'rectangle', 0, 0, 100, 50, long)]);
+    const size = nodeSizes(d).a!;
+    expect(size.width).toBe(400);
+    expect(size.height).toBeGreaterThan(64);
+    expect(size.height % 8).toBe(0);
+  });
+
+  it('sizes a multi-line label by its widest line', () => {
+    expect(ownWidth('rectangle', 'Short\nA much longer second line')).toBe(
+      ownWidth('rectangle', 'A much longer second line'),
+    );
+  });
+
   it('lets only an unusually long label widen its own node', () => {
     const long = 'A very long label that would make every box huge';
     const d = diagram([
@@ -63,6 +79,17 @@ describe('toElkGraph', () => {
       sources: ['check'],
       targets: ['fix'],
     });
+  });
+
+  it('sends edge labels with a size, and no labels for unlabelled edges', () => {
+    const d = sixBySeven();
+    d.edges.e3 = { ...d.edges.e3!, label: 'no' };
+    const g = toElkGraph(d);
+    const e3 = g.edges!.find((e) => e.id === 'e3')!;
+    expect(e3.labels).toHaveLength(1);
+    expect(e3.labels![0]).toMatchObject({ id: labelId('e3'), text: 'no', height: 20 });
+    expect(e3.labels![0]!.width).toBeGreaterThan(12);
+    expect(g.edges!.find((e) => e.id === 'e1')!.labels).toBeUndefined();
   });
 
   it('an explicit direction overrides the settings', () => {

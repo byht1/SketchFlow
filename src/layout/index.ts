@@ -6,9 +6,25 @@ import type { Diagram } from '../model/types.ts';
 import { fromElkResult, toElkGraph } from './elkGraph.ts';
 import { runElk } from './engine.ts';
 
-export { fromElkResult, isGraphEdge, layoutOptions, modelOrder, toElkGraph } from './elkGraph.ts';
+export {
+  fromElkResult,
+  isGraphEdge,
+  labelId,
+  layoutOptions,
+  modelOrder,
+  toElkGraph,
+} from './elkGraph.ts';
 export type { ElkGraphOptions } from './elkGraph.ts';
-export { GRID, STANDARD_SIZE, labelWidth, nodeSizes, ownWidth } from './sizing.ts';
+export {
+  GRID,
+  STANDARD_SIZE,
+  labelInnerWidth,
+  labelMaxLines,
+  labelWidth,
+  nodeSizes,
+  ownHeight,
+  ownWidth,
+} from './sizing.ts';
 export type { Size } from './sizing.ts';
 
 /**

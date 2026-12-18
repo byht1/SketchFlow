@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { distanceToPolyline } from '../../src/geometry';
 import type { Vec } from '../../src/geometry';
 import { layoutDiagram } from '../../src/layout';
 import { distanceToOutline, emptyDiagram } from '../../src/model';
@@ -168,5 +169,44 @@ describe('layoutDiagram edge cases', () => {
         expect(distanceToOutline(r.nodes[e.target.nodeId!]!, pts.at(-1)!)).toBeLessThan(TOL);
       }
     }
+  });
+});
+
+describe('edge labels through layout', () => {
+  it('stores a label position near the route and away from nodes', async () => {
+    const d = sixBySeven();
+    d.edges.e3 = { ...d.edges.e3!, label: 'no' };
+    d.edges.e4 = { ...d.edges.e4!, label: 'yes' };
+    const out = await layoutDiagram(d);
+    for (const id of ['e3', 'e4']) {
+      const e = out.edges[id]!;
+      expect(e.labelPos).toBeDefined();
+      // The label sits on (or right next to) its own route.
+      expect(distanceToPolyline(e.labelPos!, edgePolyline(out, e), false)).toBeLessThan(24);
+      // The label center is not inside any node.
+      for (const n of Object.values(out.nodes)) {
+        const inside =
+          e.labelPos!.x > n.bounds.x &&
+          e.labelPos!.x < n.bounds.x + n.bounds.width &&
+          e.labelPos!.y > n.bounds.y &&
+          e.labelPos!.y < n.bounds.y + n.bounds.height;
+        expect(inside).toBe(false);
+      }
+    }
+    expect(out.edges.e1!.labelPos).toBeUndefined();
+  });
+
+  it('labels widen the gap so the label box does not cover a node', async () => {
+    const d = diagram(
+      [node('a', 'rectangle', 0, 0), node('b', 'rectangle', 0, 200)],
+      [{ ...edge('e', 'a', 'b'), label: 'a fairly long label' }],
+    );
+    const out = await layoutDiagram(d);
+    const pos = out.edges.e!.labelPos!;
+    const a = out.nodes.a!.bounds;
+    const b = out.nodes.b!.bounds;
+    expect(pos.y).toBeGreaterThan(a.y + a.height);
+    expect(pos.y).toBeLessThan(b.y);
+    expect(Math.abs(pos.x - (a.x + a.width / 2))).toBeLessThan(200);
   });
 });

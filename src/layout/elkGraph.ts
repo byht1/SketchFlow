@@ -14,9 +14,13 @@ import type {
   EdgeEnd,
   LayoutDirection,
 } from '../model/types.ts';
+import { edgeLabelSize } from '../shared/text.ts';
 import { GRID, nodeSizes, snapTo } from './sizing.ts';
 
 export const ROOT_ID = 'root';
+
+/** ELK id of an edge's label. */
+export const labelId = (edgeId: string): string => `${edgeId}#label`;
 
 /** ELK options; spacing values are multiples of GRID so most output is on the grid. */
 export function layoutOptions(direction: LayoutDirection): LayoutOptions {
@@ -41,6 +45,9 @@ export function layoutOptions(direction: LayoutDirection): LayoutOptions {
     // Children and edges are sorted by the user's drawing; keep that order if possible.
     'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     'elk.layered.unnecessaryBendpoints': 'false',
+    // Edge labels sit on the middle of their edge; layered reserves room for them.
+    'elk.edgeLabels.placement': 'CENTER',
+    'elk.spacing.edgeLabel': '4',
   };
 }
 
@@ -87,7 +94,16 @@ export function toElkGraph(d: Diagram, opts: ElkGraphOptions = {}): ElkNode {
         rank.get(a.source.nodeId!)! - rank.get(b.source.nodeId!)! ||
         rank.get(a.target.nodeId!)! - rank.get(b.target.nodeId!)!,
     )
-    .map((e) => ({ id: e.id, sources: [e.source.nodeId!], targets: [e.target.nodeId!] }));
+    .map((e) => {
+      const elkEdge: ElkExtendedEdge = {
+        id: e.id,
+        sources: [e.source.nodeId!],
+        targets: [e.target.nodeId!],
+      };
+      const text = e.label.trim();
+      if (text !== '') elkEdge.labels = [{ id: labelId(e.id), text, ...edgeLabelSize(text) }];
+      return elkEdge;
+    });
   return {
     id: ROOT_ID,
     layoutOptions: layoutOptions(direction),
@@ -168,6 +184,7 @@ const routePoints = (e: ElkExtendedEdge): ElkPoint[] => {
  * - Graph edges get ELK's route as waypoints: [start, ...bends, end]. The first and
  *   last points sit exactly on the node's side, so `edgePolyline` draws axis-aligned
  *   end segments (see `outlinePointAxisAligned`).
+ * - A labelled graph edge gets `labelPos`: the center of ELK's label box.
  * - An edge bound at one end keeps its free end's offset from that node's center;
  *   its waypoints are cleared. Unbound edges and free strokes are untouched.
  */
@@ -194,6 +211,22 @@ export function fromElkResult(d: Diagram, elk: ElkNode): Diagram {
   }
 
   const routes = new Map((elk.edges ?? []).map((e) => [e.id, routePoints(e)]));
+  /** Center of the edge's laid-out label, shifted like the nodes (not snapped). */
+  const labelCenters = new Map<string, Vec>();
+  for (const e of elk.edges ?? []) {
+    const l = e.labels?.find((x) => x.id === labelId(e.id));
+    if (l && l.x !== undefined && l.y !== undefined)
+      labelCenters.set(e.id, {
+        x: l.x + (l.width ?? 0) / 2 + dx,
+        y: l.y + (l.height ?? 0) / 2 + dy,
+      });
+  }
+  const withoutLabelPos = (e: DiagramEdge): DiagramEdge => {
+    if (!e.labelPos) return e;
+    const copy = { ...e };
+    delete copy.labelPos;
+    return copy;
+  };
   const centerShift = (id: string): Vec => {
     const a = nodeCenter(d.nodes[id]!);
     const b = nodeCenter(nodes[id]!);
@@ -208,7 +241,12 @@ export function fromElkResult(d: Diagram, elk: ElkNode): Diagram {
   const follow = (e: DiagramEdge, anchorId: string): DiagramEdge => {
     const anchor = centerShift(anchorId);
     const move = (end: EdgeEnd) => shifted(end, laidOut(end) ? centerShift(end.nodeId!) : anchor);
-    return { ...e, source: move(e.source), target: move(e.target), waypoints: [] };
+    return withoutLabelPos({
+      ...e,
+      source: move(e.source),
+      target: move(e.target),
+      waypoints: [],
+    });
   };
 
   const edges: Record<string, DiagramEdge> = {};
@@ -222,12 +260,15 @@ export function fromElkResult(d: Diagram, elk: ElkNode): Diagram {
       const last = pts.length - 1;
       pts[last] = onSide(nodes[tId]!.bounds, sideOf(rawRect[tId]!, route[last]!), pts[last]!);
       const waypoints = simplifyRoute(pts);
-      edges[id] = {
+      const next: DiagramEdge = withoutLabelPos({
         ...e,
         source: { ...e.source, point: waypoints[0]! },
         target: { ...e.target, point: waypoints[waypoints.length - 1]! },
         waypoints,
-      };
+      });
+      const center = labelCenters.get(id);
+      if (center && e.label.trim() !== '') next.labelPos = center;
+      edges[id] = next;
     } else if (laidOut(e.source) || laidOut(e.target)) {
       edges[id] = follow(e, laidOut(e.source) ? e.source.nodeId! : e.target.nodeId!);
     } else {

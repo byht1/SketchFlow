@@ -4,6 +4,9 @@
  */
 import type { ShapeKind } from '../recognition/types.ts';
 import type { Diagram } from '../model/types.ts';
+import { CHAR_WIDTH, LINE_HEIGHT, textWidth, wrapText } from '../shared/text.ts';
+
+export { CHAR_WIDTH };
 
 export interface Size {
   width: number;
@@ -14,7 +17,7 @@ export interface Size {
 export const GRID = 8;
 /** Node widths are rounded up to this step, so similar labels give equal widths. */
 export const WIDTH_STEP = 16;
-/** Widest node a label may produce (px). Longer labels overflow until labels wrap. */
+/** Widest node a label may produce (px). Longer labels wrap and make the node taller. */
 export const MAX_NODE_WIDTH = 400;
 
 /** Standard size per shape kind (all multiples of GRID; widths of WIDTH_STEP). */
@@ -24,18 +27,27 @@ export const STANDARD_SIZE: Record<ShapeKind, Size> = {
   diamond: { width: 128, height: 96 },
 };
 
-/** Estimated text width at the 14 px UI font (px per character). */
-export const CHAR_WIDTH = 7.5;
-
 /**
  * Width a label needs inside a shape: horizontal padding for a rectangle; an
  * ellipse or a diamond leaves less room at the text's height, so scale up.
  */
-const LABEL_FIT: Record<ShapeKind, { scale: number; padding: number }> = {
-  rectangle: { scale: 1, padding: 32 },
-  ellipse: { scale: 1.42, padding: 24 },
-  diamond: { scale: 1.8, padding: 24 },
+export const LABEL_FIT: Record<ShapeKind, { scale: number; padding: number; vpadding: number }> = {
+  rectangle: { scale: 1, padding: 32, vpadding: 16 },
+  ellipse: { scale: 1.42, padding: 24, vpadding: 12 },
+  diamond: { scale: 1.8, padding: 24, vpadding: 12 },
 };
+
+/** Width available to label text inside a node of `shape` that is `width` wide. */
+export function labelInnerWidth(shape: ShapeKind, width: number): number {
+  const { scale, padding } = LABEL_FIT[shape];
+  return Math.max(CHAR_WIDTH, (width - padding) / scale);
+}
+
+/** How many label lines fit inside a node of `shape` that is `height` tall (at least 1). */
+export function labelMaxLines(shape: ShapeKind, height: number): number {
+  const { scale, vpadding } = LABEL_FIT[shape];
+  return Math.max(1, Math.floor((height - vpadding) / scale / LINE_HEIGHT));
+}
 
 /**
  * Nodes of one kind share one width while the widest of them needs at most this
@@ -51,7 +63,20 @@ export function labelWidth(shape: ShapeKind, label: string): number {
   const text = label.trim();
   if (text === '') return 0;
   const { scale, padding } = LABEL_FIT[shape];
-  return text.length * CHAR_WIDTH * scale + padding;
+  const widest = Math.max(...text.split('\n').map((line) => textWidth(line.trim())));
+  return widest * scale + padding;
+}
+
+/**
+ * Height of a node of `shape` and `width` for `label`: the standard height, or
+ * taller (in GRID steps) when the wrapped label needs more lines.
+ */
+export function ownHeight(shape: ShapeKind, label: string, width: number): number {
+  const standard = STANDARD_SIZE[shape].height;
+  const lines = wrapText(label.trim(), labelInnerWidth(shape, width)).length;
+  if (lines <= labelMaxLines(shape, standard)) return standard;
+  const { scale, vpadding } = LABEL_FIT[shape];
+  return Math.max(standard, roundUpTo(lines * LINE_HEIGHT * scale + vpadding, GRID));
 }
 
 /** Width of one node on its own: standard or label-fit, rounded to WIDTH_STEP. */
@@ -61,7 +86,8 @@ export function ownWidth(shape: ShapeKind, label: string): number {
 }
 
 /**
- * Layout size of every node. Height is the standard height of its kind. Width is
+ * Layout size of every node. Height is the standard height of its kind unless a
+ * long label wraps to more lines than fit (see `ownHeight`). Width is
  * shared per kind (the widest need among nodes whose need is modest), so a row of
  * boxes looks uniform; an unusually long label widens only its own node.
  */
@@ -77,7 +103,7 @@ export function nodeSizes(d: Diagram): Record<string, Size> {
   for (const n of nodes) {
     const w = ownWidth(n.shape, n.label);
     const width = w <= sharedLimit(n.shape) ? (shared[n.shape] ?? w) : w;
-    sizes[n.id] = { width, height: STANDARD_SIZE[n.shape].height };
+    sizes[n.id] = { width, height: ownHeight(n.shape, n.label, width) };
   }
   return sizes;
 }
