@@ -48,6 +48,8 @@
   /* Smart alignment guides while moving, resizing or placing; text on their labels. */
   --sf-guide: #d0105c;
   --sf-guide-text: #ffffff;
+  /* Raw strokes waiting for formatting (Sketch mode, recognition delay). */
+  --sf-pending: #5b6fa8;
   font-family:
     system-ui,
     -apple-system,
@@ -94,4 +96,5 @@
   --sf-surface-sunken: #1b1e23;
   --sf-guide: #ff5c97;
   --sf-guide-text: #16181d;
+  --sf-pending: #8fa3d6;
 }

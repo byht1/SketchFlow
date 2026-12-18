@@ -151,7 +151,7 @@ function EdgePath({ diagram, edge }: { diagram: Diagram; edge: DiagramEdge }) {
 function FreeStrokePath({ stroke }: { stroke: FreeStroke }) {
   return (
     <path
-      className="sf-free sf-appear"
+      className={stroke.pending ? 'sf-free sf-pending sf-appear' : 'sf-free sf-appear'}
       d={smoothPath(stroke.points)}
       style={paintStyle({ stroke: stroke.style?.stroke })}
     />

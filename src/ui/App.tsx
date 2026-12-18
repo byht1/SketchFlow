@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Rect, Vec } from '../geometry/types.ts';
 import type { Stroke } from '../input/types.ts';
-import { clearDiagram, isDiagramEmpty } from '../model/diagram.ts';
+import { clearDiagram, isDiagramEmpty, pendingStrokes } from '../model/diagram.ts';
 import { deleteElements } from '../model/edit.ts';
 import { addFreeText, createFreeText, freeTextBox } from '../model/freeText.ts';
 import { canRedo, canUndo, redo, setSettings, undo } from '../model/history.ts';
@@ -40,8 +40,10 @@ import { useDiagramTween } from '../render/useDiagramTween.ts';
 import {
   applyAutoEdit,
   applyEdit,
+  applyFormat,
   applyLabel,
   applyLayout,
+  applyPendingStroke,
   applyStroke,
   createEditorState,
   replaceDiagram,
@@ -54,7 +56,10 @@ import { useT } from './i18nContext.ts';
 import { I18nProvider } from './I18nProvider.tsx';
 import { errorText, openErrorNotice } from './notice.ts';
 import type { Notice } from './notice.ts';
-import { AUTO_LAYOUT_DELAY_MS, hasNodes, layoutOutcome } from './layoutRun.ts';
+import { hasNodes, layoutOutcome } from './layoutRun.ts';
+import { useFormatPreferences } from './formatPreferences.ts';
+import { idleTimer, isDue, msUntilDue, pendingTimerReducer, strokeRoute } from './pendingTimer.ts';
+import type { DrawMode, PendingTimer, PendingTimerEvent } from './pendingTimer.ts';
 import { LabelEditor } from './LabelEditor.tsx';
 import { RecordPanel } from './RecordPanel.tsx';
 import { buildFixture, downloadFixture, isRecordShortcut, recordModeFromUrl } from './record.ts';
@@ -253,6 +258,12 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   useLayoutEffect(() => {
     snapOnRef.current = snapOn;
   });
+  // Draw mode and formatting delays (personal preferences, not in the diagram).
+  const prefs = useFormatPreferences();
+  const prefsRef = useRef(prefs);
+  useLayoutEffect(() => {
+    prefsRef.current = prefs;
+  });
   const altRef = useRef(false);
   // Repeats the latest drag move, so pressing or releasing Alt re-snaps at once.
   const resnap = useRef<(() => void) | null>(null);
@@ -305,11 +316,17 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   } | null>(null);
 
   // Undo/redo are ignored mid-gesture: the preview belongs to the current present.
+  // Undo/redo also forget a pending pause: Ctrl+Z after formatting keeps the raw sketch.
+  const cancelPause = useRef(() => {});
   const doUndo = useCallback(() => {
-    if (gestureRef.current === null) setEditor((s) => travel(s, undo));
+    if (gestureRef.current !== null) return;
+    cancelPause.current();
+    setEditor((s) => travel(s, undo));
   }, []);
   const doRedo = useCallback(() => {
-    if (gestureRef.current === null) setEditor((s) => travel(s, redo));
+    if (gestureRef.current !== null) return;
+    cancelPause.current();
+    setEditor((s) => travel(s, redo));
   }, []);
 
   const showGesture = useCallback((g: Gesture | null) => {
@@ -408,13 +425,84 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
       const present = editorRef.current.history.present;
       if (!present.settings.autoLayout) return;
       if (drawingRef.current || gestureRef.current !== null) {
-        autoTimer.current = setTimeout(fire, AUTO_LAYOUT_DELAY_MS);
+        autoTimer.current = setTimeout(fire, prefsRef.current.autoLayoutDelay);
         return;
       }
       autoTimer.current = null;
       runLayout(present, true);
     };
-    autoTimer.current = setTimeout(fire, AUTO_LAYOUT_DELAY_MS);
+    autoTimer.current = setTimeout(fire, prefsRef.current.autoLayoutDelay);
+  };
+
+  // --- Pending strokes: Sketch mode and the recognition delay ----------------------
+
+  const pendingTimer = useRef<PendingTimer>(idleTimer);
+  const pendingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Pending strokes wait for the pause (a subtle pulse shows it).
+  const [waiting, setWaiting] = useState(false);
+  useEffect(
+    () => () => {
+      if (pendingTimeout.current) clearTimeout(pendingTimeout.current);
+    },
+    [],
+  );
+
+  /**
+   * Format all pending strokes as one history entry. With `align`, the layout that
+   * follows folds into it (Sketch mode's Format); else Auto mode aligns as usual.
+   */
+  const formatNow = (align: boolean) => {
+    dispatchTimer({ type: 'cancel' });
+    if (gestureRef.current !== null || drawingRef.current) return;
+    const before = editorRef.current;
+    const { state, units } = applyFormat(before, recognizer);
+    if (state === before) return;
+    finishTween();
+    editorRef.current = state;
+    setEditor((s) => (s === before ? state : s));
+    const raw = before.history.present.freeStrokes;
+    const formed = units
+      .filter((u) => u.created.type !== 'free')
+      .flatMap((u) => u.strokeIds.map((id) => ({ id, points: raw[id]?.points ?? [] })));
+    if (formed.length > 0) setGhosts((g) => [...g, ...formed]);
+    if (align) runLayout(state.history.present, true);
+    else if (state.history.present.settings.autoLayout && formed.length > 0) scheduleAutoLayout();
+  };
+
+  /** The pause timer: update its state and (re)arm the browser timeout. */
+  const dispatchTimer = (event: PendingTimerEvent) => {
+    const next = pendingTimerReducer(pendingTimer.current, event);
+    pendingTimer.current = next;
+    if (pendingTimeout.current) clearTimeout(pendingTimeout.current);
+    pendingTimeout.current = null;
+    setWaiting(next.deadline !== null);
+    const wait = msUntilDue(next, Date.now());
+    if (wait === null) return;
+    const check = () => {
+      pendingTimeout.current = null;
+      const busy = drawingRef.current || gestureRef.current !== null;
+      if (isDue(pendingTimer.current, Date.now(), busy)) {
+        formatTimed.current();
+        return;
+      }
+      // Mid-drag (or early): look again shortly.
+      if (pendingTimer.current.deadline !== null) pendingTimeout.current = setTimeout(check, 250);
+    };
+    pendingTimeout.current = setTimeout(check, wait);
+  };
+  // The timer runs the latest closure (it reads refs, but stay on the safe side).
+  const formatTimed = useRef(() => {});
+  const formatKey = useRef(() => {});
+  useLayoutEffect(() => {
+    formatTimed.current = () => formatNow(false);
+    formatKey.current = () => formatNow(true);
+    cancelPause.current = () => dispatchTimer({ type: 'cancel' });
+  });
+
+  const changeMode = (mode: DrawMode) => {
+    if (mode === prefsRef.current.mode) return;
+    dispatchTimer({ type: 'cancel' });
+    prefs.setMode(mode);
   };
 
   const selectTool = useCallback((tool: Tool) => {
@@ -481,6 +569,9 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         case 'align':
           align();
           break;
+        case 'format':
+          formatKey.current();
+          break;
         case 'save':
           fileActions.current.save();
           break;
@@ -494,6 +585,23 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   }, [doUndo, doRedo, cancelGesture, align, selectTool]);
 
   const onStroke = (stroke: Stroke) => {
+    const route = strokeRoute(prefsRef.current.mode, prefsRef.current.recognizeDelay);
+    if (route !== 'recognize') {
+      // Kept raw until Format or the pause (one history entry per stroke).
+      setEditor((s) => applyPendingStroke(s, stroke));
+      if (route === 'pending-timed')
+        dispatchTimer({
+          type: 'stroke-end',
+          now: Date.now(),
+          delayMs: prefsRef.current.recognizeDelay,
+        });
+      if (recording) {
+        const recognition = recognizer.recognize(stroke);
+        setRecorded((r) => ({ ...r, [recordKind]: [...(r[recordKind] ?? []), stroke] }));
+        setLastResult({ label: labelOf(recognition), confidence: recognition.confidence });
+      }
+      return;
+    }
     const recognition = recognizer.recognize(stroke);
     const label = labelOf(recognition);
     // A bent connector becomes an element only between two nodes (see resolvePath).
@@ -640,6 +748,9 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const handlers = useCanvasGestures({
     classifyPress: pressTarget,
     onStrokeChange: (points) => {
+      // A new stroke restarts the pause before recognition.
+      if (points !== null && !drawingRef.current && pendingTimer.current.deadline !== null)
+        dispatchTimer({ type: 'stroke-start' });
       drawingRef.current = points !== null;
       setLive(points);
     },
@@ -817,6 +928,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
       finishTween();
       setEditing(null);
       setGhosts([]);
+      dispatchTimer({ type: 'cancel' });
       setEditor((s) => replaceDiagram(s, loaded));
       setNotice(null);
     } catch (err) {
@@ -861,6 +973,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   };
 
   const clear = () => {
+    dispatchTimer({ type: 'cancel' });
     setEditor((s) => ({
       ...applyEdit(s, clearDiagram(s.history.present)),
       selection: emptySelection,
@@ -935,6 +1048,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   }, [shown, gesture, live, hover, tools.tool.kind]);
 
   const recordedForKind = recorded[recordKind] ?? [];
+  const pendingCount = useMemo(() => pendingStrokes(present).length, [present]);
 
   return (
     <div className="sf-app" ref={appRef}>
@@ -967,12 +1081,22 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         onDismissNotice={() => setNotice(null)}
         themeMode={theme.mode}
         onThemeModeChange={theme.setMode}
-        snapToGuides={snapOn}
-        onToggleSnap={toggleSnap}
+        mode={prefs.mode}
+        onModeChange={changeMode}
+        pendingCount={pendingCount}
+        onFormat={() => formatNow(true)}
+        settings={{
+          recognizeDelay: prefs.recognizeDelay,
+          onRecognizeDelay: prefs.setRecognizeDelay,
+          autoLayoutDelay: prefs.autoLayoutDelay,
+          onAutoLayoutDelay: prefs.setAutoLayoutDelay,
+          snapToGuides: snapOn,
+          onToggleSnap: toggleSnap,
+        }}
       />
       <svg
         ref={svgRef}
-        className="sf-canvas"
+        className={`sf-canvas${waiting ? ' sf-waiting' : ''}`}
         style={{ cursor }}
         role="img"
         aria-label={t('canvasLabel')}

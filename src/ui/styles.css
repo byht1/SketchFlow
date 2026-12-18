@@ -1176,3 +1176,220 @@ button.sf-picker-mine-remove {
     text-overflow: ellipsis;
   }
 }
+
+/* --- Sketch mode: pending strokes, Format, draw-mode switch --------------------- */
+
+/* Raw strokes waiting for formatting: a softer, slightly thinner line. */
+.sf-free.sf-pending {
+  stroke: var(--sf-pending);
+  stroke-width: 1.75;
+}
+
+/* The recognition pause is running: pending strokes breathe gently. */
+.sf-canvas.sf-waiting .sf-pending {
+  animation: sf-pending-wait 900ms ease-in-out infinite alternate;
+}
+
+@keyframes sf-pending-wait {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-canvas.sf-waiting .sf-pending {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* Two buttons joined into one segmented control. */
+.sf-segmented {
+  display: inline-flex;
+}
+
+.sf-segmented > button {
+  border-radius: 0;
+}
+
+.sf-segmented > button:first-child {
+  border-radius: 7px 0 0 7px;
+}
+
+.sf-segmented > button:last-child {
+  border-radius: 0 7px 7px 0;
+  margin-left: -1px;
+}
+
+.sf-segmented > button.sf-toggle-on {
+  position: relative;
+  z-index: 1;
+}
+
+button.sf-format {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sf-badge {
+  min-width: 18px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--sf-surface);
+  background: var(--sf-accent-text);
+}
+
+button.sf-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+}
+
+/* --- Settings popover ------------------------------------------------------------ */
+
+.sf-popover.sf-settings {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+}
+
+.sf-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--sf-border);
+}
+
+.sf-popover-head + .sf-setting {
+  padding-top: 0;
+}
+
+.sf-setting-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sf-setting-hint {
+  margin: 0;
+  color: var(--sf-ink-soft);
+  line-height: 1.4;
+}
+
+/* A row of radio buttons drawn as one sunken track with a raised thumb. */
+.sf-choice {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sf-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--sf-border);
+}
+
+.sf-choice > button {
+  padding: 5px 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sf-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-choice > button:hover:not(:disabled) {
+  background: var(--sf-surface-hover);
+  color: var(--sf-ink);
+}
+
+.sf-choice > button[aria-checked='true'],
+.sf-choice > button[aria-checked='true']:hover {
+  background: var(--sf-surface);
+  color: var(--sf-accent-text);
+  font-weight: 600;
+  box-shadow:
+    0 1px 2px var(--sf-shadow-menu),
+    0 0 0 1px var(--sf-border);
+}
+
+.sf-choice > button:focus-visible {
+  outline: 2px solid var(--sf-live);
+  outline-offset: 1px;
+}
+
+/* A whole-row on/off switch (Snap to alignment guides). */
+button.sf-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+
+.sf-switch-label {
+  flex: 1;
+}
+
+.sf-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--sf-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+  transition: background 160ms ease-out;
+}
+
+.sf-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sf-ink-soft);
+  transition:
+    transform 160ms ease-out,
+    background 160ms ease-out;
+}
+
+.sf-switch-on .sf-switch {
+  background: var(--sf-accent-text);
+  box-shadow: none;
+}
+
+.sf-switch-on .sf-switch-knob {
+  transform: translateX(14px);
+  background: var(--sf-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-switch,
+  .sf-switch-knob {
+    transition: none;
+  }
+}
+
+.sf-popover-sheet.sf-settings .sf-choice > button {
+  padding-block: 8px;
+}

@@ -49,3 +49,21 @@ export function placePopover(
     top: Math.round(clamp(top, margin, Math.max(margin, view.height - margin - size.height))),
   };
 }
+
+/**
+ * A popover that drops down from a toolbar button: below the trigger, its right
+ * edge level with the trigger's (or its left edge, when that fits better), and
+ * above the trigger when there is no room below. A bottom sheet on a narrow screen.
+ */
+export function placeBelow(trigger: Box, size: Size, view: Size, gap = 8, margin = 8): Placement {
+  if (view.width <= SHEET_MAX_WIDTH) return { mode: 'sheet' };
+  const rightAligned = trigger.x + trigger.width - size.width;
+  const left = rightAligned >= margin ? rightAligned : trigger.x;
+  const below = trigger.y + trigger.height + gap;
+  const top = below + size.height <= view.height - margin ? below : trigger.y - gap - size.height;
+  return {
+    mode: 'popover',
+    left: Math.round(clamp(left, margin, Math.max(margin, view.width - margin - size.width))),
+    top: Math.round(clamp(top, margin, Math.max(margin, view.height - margin - size.height))),
+  };
+}

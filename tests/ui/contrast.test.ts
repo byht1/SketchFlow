@@ -106,6 +106,10 @@ const PAIRS: [string, string, number][] = [
   ['--sf-guide', '--sf-bg', 3],
   ['--sf-guide', '--sf-node-fill', 3],
   ['--sf-guide-text', '--sf-guide', 4.5],
+  // Raw strokes waiting for formatting; the count badge on Format.
+  ['--sf-pending', '--sf-bg', 3],
+  ['--sf-pending', '--sf-node-fill', 3],
+  ['--sf-surface', '--sf-accent-text', 4.5],
 ];
 
 describe('theme contrast (WCAG AA)', () => {

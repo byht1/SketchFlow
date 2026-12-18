@@ -1,6 +1,7 @@
 /** Pure keyboard shortcut mapping for the editor. */
 
-export type ShortcutAction = 'undo' | 'redo' | 'delete' | 'escape' | 'align' | 'save' | 'open';
+export type ShortcutAction =
+  'undo' | 'redo' | 'delete' | 'escape' | 'align' | 'format' | 'save' | 'open';
 
 export interface KeyLike {
   key: string;
@@ -26,6 +27,8 @@ export function shortcutFor(e: KeyLike): ShortcutAction | null {
   if (mod) return null;
   // Shift+A = Align. `code` keeps it working on the Ukrainian layout (Shift+Ф).
   if (e.shiftKey && (letter === 'a' || e.code === 'KeyA')) return 'align';
+  // Shift+F = Format the pending strokes (Shift+А on the Ukrainian layout).
+  if (e.shiftKey && (letter === 'f' || e.code === 'KeyF')) return 'format';
   if (e.key === 'Delete' || e.key === 'Backspace') return 'delete';
   if (e.key === 'Escape') return 'escape';
   return null;

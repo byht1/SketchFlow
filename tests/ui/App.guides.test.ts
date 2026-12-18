@@ -141,8 +141,11 @@ describe('smart alignment guides (jsdom)', () => {
     expect(nodeX(1)).toBe(420);
   });
 
-  it('the toolbar toggle turns snapping off and is remembered', () => {
+  it('the settings switch turns snapping off and is remembered', () => {
     const toggle = () => button('Snap to alignment guides');
+    // The switch lives in the settings popover.
+    expect(toggle()).toBeNull();
+    act(() => button('Settings').click());
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
     act(() => toggle().click());
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
@@ -154,6 +157,7 @@ describe('smart alignment guides (jsdom)', () => {
     act(() => root.unmount());
     container.remove();
     mount();
+    act(() => button('Settings').click());
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
   });
 });

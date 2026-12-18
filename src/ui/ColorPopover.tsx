@@ -7,7 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { placePopover } from './popoverPlacement.ts';
+import { placeBelow, placePopover } from './popoverPlacement.ts';
 import type { Placement } from './popoverPlacement.ts';
 import { useT } from './i18nContext.ts';
 
@@ -22,6 +22,12 @@ export interface ColorPopoverProps {
   title: string;
   /** `returnFocus`: move focus back to the trigger (not when the user pressed elsewhere). */
   onClose: (how: CloseHow, returnFocus: boolean) => void;
+  /** `beside` the panel (the colour picker, default) or `below` a toolbar button. */
+  placement?: 'beside' | 'below';
+  /** Tooltip of the Done button. */
+  doneTitle?: string;
+  /** Extra class on the dialog. */
+  className?: string;
   children: ReactNode;
 }
 
@@ -33,7 +39,16 @@ const rectOf = (el: Element) => {
   return { x: r.left, y: r.top, width: r.width, height: r.height };
 };
 
-export function ColorPopover({ anchor, label, title, onClose, children }: ColorPopoverProps) {
+export function ColorPopover({
+  anchor,
+  label,
+  title,
+  onClose,
+  placement: mode = 'beside',
+  doneTitle,
+  className,
+  children,
+}: ColorPopoverProps) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<Placement | null>(null);
@@ -49,19 +64,18 @@ export function ColorPopover({ anchor, label, title, onClose, children }: ColorP
       const el = ref.current;
       const { trigger, panel } = getAnchor.current();
       if (!el || !trigger) return;
+      const size = { width: el.offsetWidth, height: el.offsetHeight };
+      const view = { width: window.innerWidth, height: window.innerHeight };
       setPlacement(
-        placePopover(
-          rectOf(trigger),
-          panel ? rectOf(panel) : null,
-          { width: el.offsetWidth, height: el.offsetHeight },
-          { width: window.innerWidth, height: window.innerHeight },
-        ),
+        mode === 'below'
+          ? placeBelow(rectOf(trigger), size, view)
+          : placePopover(rectOf(trigger), panel ? rectOf(panel) : null, size, view),
       );
     };
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, []);
+  }, [mode]);
 
   // Focus the first control once it is placed (a hidden element cannot take focus).
   const placed = placement !== null;
@@ -115,7 +129,7 @@ export function ColorPopover({ anchor, label, title, onClose, children }: ColorP
   return (
     <div
       ref={ref}
-      className={`sf-popover${sheet ? ' sf-popover-sheet' : ''}`}
+      className={`sf-popover${sheet ? ' sf-popover-sheet' : ''}${className ? ` ${className}` : ''}`}
       role="dialog"
       aria-modal="false"
       aria-label={label}
@@ -127,7 +141,7 @@ export function ColorPopover({ anchor, label, title, onClose, children }: ColorP
         <button
           type="button"
           className="sf-popover-done"
-          title={t('pickerDoneTitle')}
+          title={doneTitle ?? t('pickerDoneTitle')}
           onClick={() => onClose('commit', true)}
         >
           {t('pickerDone')}

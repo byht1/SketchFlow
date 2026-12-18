@@ -34,6 +34,13 @@ describe('shortcutFor', () => {
     expect(shortcutFor(key('Escape'))).toBe('escape');
   });
 
+  it('maps Shift+F to format, also on the Ukrainian layout', () => {
+    expect(shortcutFor(key('F', { shift: true }, 'KeyF'))).toBe('format');
+    expect(shortcutFor(key('А', { shift: true }, 'KeyF'))).toBe('format');
+    expect(shortcutFor(key('f', {}, 'KeyF'))).toBeNull();
+    expect(shortcutFor(key('f', { ctrl: true, shift: true }, 'KeyF'))).toBeNull();
+  });
+
   it('maps Shift+A to align, also on the Ukrainian layout', () => {
     expect(shortcutFor(key('A', { shift: true }, 'KeyA'))).toBe('align');
     expect(shortcutFor(key('Ф', { shift: true }, 'KeyA'))).toBe('align');

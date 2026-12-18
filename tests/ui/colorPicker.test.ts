@@ -15,7 +15,7 @@ import {
   removeMyColor,
   serializeMyColors,
 } from '../../src/ui/myColors';
-import { placePopover } from '../../src/ui/popoverPlacement';
+import { placeBelow, placePopover } from '../../src/ui/popoverPlacement';
 
 const ids = { ...emptySelection, nodeIds: ['a'] };
 
@@ -92,6 +92,22 @@ describe('my colors', () => {
     expect(parseMyColors('{oops')).toEqual([]);
     expect(parseMyColors('{"a":1}')).toEqual([]);
     expect(parseMyColors(null)).toEqual([]);
+  });
+});
+
+describe('placeBelow (settings)', () => {
+  const view = { width: 1280, height: 800 };
+  const size = { width: 320, height: 300 };
+  const gear = { x: 900, y: 20, width: 30, height: 28 };
+  it('drops down from the button, right edges level', () => {
+    expect(placeBelow(gear, size, view)).toEqual({ mode: 'popover', left: 610, top: 56 });
+  });
+  it('starts at the button when right-aligning would leave the screen', () => {
+    expect(placeBelow({ ...gear, x: 40 }, size, view)).toMatchObject({ left: 40 });
+  });
+  it('goes above when there is no room below, and is a sheet on a phone', () => {
+    expect(placeBelow({ ...gear, y: 700 }, size, view)).toMatchObject({ top: 392 });
+    expect(placeBelow(gear, size, { width: 390, height: 844 })).toEqual({ mode: 'sheet' });
   });
 });
 
