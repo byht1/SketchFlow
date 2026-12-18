@@ -1390,6 +1390,10 @@ button.sf-switch-row {
   }
 }
 
+.sf-popover.sf-popover-sheet.sf-settings {
+  width: auto;
+}
+
 .sf-popover-sheet.sf-settings .sf-choice > button {
   padding-block: 8px;
 }
