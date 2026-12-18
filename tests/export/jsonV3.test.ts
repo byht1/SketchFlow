@@ -25,10 +25,10 @@ const edgeOf = (source: object, target: object, extra: object = {}) => ({
 
 describe('file format version 3 (connection points)', () => {
   it('writes the current version and round-trips ports and locked ports', () => {
-    expect(FILE_VERSION).toBe(4);
+    expect(FILE_VERSION).toBe(5);
     const d = sample();
     const text = serialize(d);
-    expect(JSON.parse(text).version).toBe(4);
+    expect(JSON.parse(text).version).toBe(5);
     const back = deserialize(text);
     expect(back).toEqual(d);
     expect(back.edges.e1!.source).toMatchObject({ port: 'S' });

@@ -40,6 +40,18 @@ export function createFreeStroke(points: readonly Vec[]): FreeStroke {
   return { id: createId('f'), points: points.map(copyVec) };
 }
 
+/** A raw stroke that waits for formatting (see `FreeStroke.pending`). */
+export function createPendingStroke(points: readonly Vec[]): FreeStroke {
+  return { ...createFreeStroke(points), pending: true };
+}
+
+/** Pending strokes in drawing order. */
+export const pendingStrokes = (d: Diagram): FreeStroke[] =>
+  Object.values(d.freeStrokes).filter((s) => s.pending === true);
+
+export const hasPending = (d: Diagram): boolean =>
+  Object.values(d.freeStrokes).some((s) => s.pending === true);
+
 export function addNode(d: Diagram, node: DiagramNode): Diagram {
   return { ...d, nodes: { ...d.nodes, [node.id]: node } };
 }

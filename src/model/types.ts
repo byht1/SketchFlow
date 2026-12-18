@@ -64,10 +64,18 @@ export interface DiagramEdge {
   style?: EdgeStyle;
 }
 
+/**
+ * A hand-drawn stroke that is not a diagram element. `pending`: a raw stroke that
+ * waits for formatting (Sketch mode, or a recognition delay): its `points` are the
+ * raw pointer samples in drawing order, and the `freeStrokes` key order is the
+ * drawing order. Formatting recognizes pending strokes together (see
+ * `ui/formatPending.ts`); a stroke that stays unrecognized loses the flag.
+ */
 export interface FreeStroke {
   id: string;
   points: Vec[];
   style?: StrokeStyle;
+  pending?: true;
 }
 
 /**

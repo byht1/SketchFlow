@@ -1,5 +1,5 @@
 /**
- * SketchFlow's own file format: `{ format: 'sketchflow', version: 4, diagram }`.
+ * SketchFlow's own file format: `{ format: 'sketchflow', version: 5, diagram }`.
  *
  * Version 2 added free text (`diagram.texts`) and colours (`style` on nodes,
  * edges, free strokes and free texts; each colour `#rrggbb`). Version 3 added
@@ -11,6 +11,8 @@
  * Version 4 added transparency: a colour may also be `#rrggbbaa` (stored in lower
  * case, and only when the alpha is below `ff`). Files of versions 1 to 3 may only
  * hold `#rrggbb`; their colours migrate unchanged.
+ * Version 5 added pending strokes: a free stroke may have `pending: true` (a raw
+ * stroke that waits for formatting). Older files have none and migrate unchanged.
  *
  * `deserialize` never trusts its input: it checks every field, copies only known
  * fields into fresh objects, and throws a descriptive Error on anything invalid.
@@ -37,7 +39,7 @@ import { SHAPE_KINDS } from '../model/shapeKinds.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 
 export const FILE_FORMAT = 'sketchflow';
-export const FILE_VERSION = 4;
+export const FILE_VERSION = 5;
 /** Oldest version `deserialize` still reads (and migrates). */
 export const OLDEST_FILE_VERSION = 1;
 export const FILE_EXTENSION = '.sketchflow.json';
@@ -163,6 +165,8 @@ interface ParseOptions {
   requirePort: boolean;
   /** Version 4 and later: colours may be `#rrggbbaa`. */
   alpha: boolean;
+  /** Version 5 and later: free strokes may be `pending`. */
+  pending: boolean;
 }
 
 const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
@@ -271,10 +275,14 @@ function parseStroke(
   strokeId: string,
   opts: ParseOptions,
 ): FreeStroke {
-  return withStyle<FreeStroke>(
+  const stroke = withStyle<FreeStroke>(
     { id: strokeId, points: vecs(o.points, `${path}.points`, 1) },
     parseStyle(o.style, `${path}.style`, STYLE_PROPS.free, opts),
   );
+  if (o.pending === undefined || o.pending === false) return stroke;
+  if (!opts.pending) fail(`${path}.pending`, 'is not allowed before file version 5');
+  if (o.pending !== true) fail(`${path}.pending`, 'must be true or absent');
+  return { ...stroke, pending: true };
 }
 
 function parseText(
@@ -296,10 +304,11 @@ function parseText(
  * colours, so its diagram gets `texts: {}`. Versions 1 and 2 had no ports: the
  * parser accepts bound ends without one, and `assignPorts` fills them in.
  * Versions 1 to 3 had only opaque colours, which version 4 keeps as they are.
+ * Versions 1 to 4 had no pending strokes, which version 5 allows.
  */
 export function migrate(file: Record<string, unknown>): Record<string, unknown> {
   if (file.version === FILE_VERSION) return file;
-  if (file.version !== 1 && file.version !== 2 && file.version !== 3) return file;
+  if (![1, 2, 3, 4].includes(file.version as number)) return file;
   const diagram =
     file.version === 1 && isObject(file.diagram) ? { ...file.diagram, texts: {} } : file.diagram;
   return { ...file, version: FILE_VERSION, diagram };
@@ -383,7 +392,11 @@ export function deserialize(json: string): Diagram {
   if (!Number.isInteger(raw.version) || (raw.version as number) < OLDEST_FILE_VERSION)
     fail('version', `must be ${OLDEST_FILE_VERSION} to ${FILE_VERSION}`);
   const version = raw.version as number;
-  const opts: ParseOptions = { requirePort: version >= 3, alpha: version >= 4 };
+  const opts: ParseOptions = {
+    requirePort: version >= 3,
+    alpha: version >= 4,
+    pending: version >= 5,
+  };
   const file = migrate(raw);
   const d = obj(file.diagram, 'diagram');
   const nodes = record(d.nodes, 'diagram.nodes', (o, path, key) => parseNode(o, path, key, opts));

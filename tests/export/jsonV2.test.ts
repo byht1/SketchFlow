@@ -43,7 +43,7 @@ describe('file format version 2 features', () => {
     const v1 = { format: 'sketchflow', version: 1, diagram: node() };
     expect(migrate(v1)).toEqual({
       format: 'sketchflow',
-      version: 4,
+      version: 5,
       diagram: { ...node(), texts: {} },
     });
     const d = deserialize(JSON.stringify(v1));
@@ -51,11 +51,11 @@ describe('file format version 2 features', () => {
     expect(d.nodes.a!.style).toBeUndefined();
   });
 
-  it('migrates a version 2 file to version 4 (ports are filled in by the parser)', () => {
+  it('migrates a version 2 file to version 5 (ports are filled in by the parser)', () => {
     const v2 = { format: 'sketchflow', version: 2, diagram: {} };
-    expect(migrate(v2)).toEqual({ ...v2, version: 4 });
-    const v4 = { format: 'sketchflow', version: 4, diagram: {} };
-    expect(migrate(v4)).toBe(v4);
+    expect(migrate(v2)).toEqual({ ...v2, version: 5 });
+    const v5 = { format: 'sketchflow', version: 5, diagram: {} };
+    expect(migrate(v5)).toBe(v5);
   });
 
   it('stores colours in lower case and drops an empty style', () => {

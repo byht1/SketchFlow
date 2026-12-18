@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deserialize, FILE_VERSION, serialize } from '../../src/export';
+import { deserialize, serialize } from '../../src/export';
 import { migrate } from '../../src/export/json';
 import { sample } from './sample';
 
@@ -13,8 +13,7 @@ const node = (style: unknown) => ({
 });
 
 describe('file format version 4 (transparency)', () => {
-  it('writes version 4 and round-trips semi-transparent colours', () => {
-    expect(FILE_VERSION).toBe(4);
+  it('round-trips semi-transparent colours', () => {
     const d = sample();
     d.nodes.a!.style = { stroke: '#1c7ed680', fill: '#d0ebff33', text: '#c92a2a' };
     d.edges.e1!.style = { stroke: '#2f9e4440', text: '#7048e8cc' };
@@ -51,7 +50,7 @@ describe('file format version 4 (transparency)', () => {
 
   it('migrates a version 3 file with its colours unchanged', () => {
     const v3 = { format: 'sketchflow', version: 3, diagram: node({ fill: '#aabbcc' }) };
-    expect(migrate(v3)).toEqual({ ...v3, version: 4 });
+    expect(migrate(v3)).toEqual({ ...v3, version: 5 });
     expect(deserialize(JSON.stringify(v3)).nodes.a!.style).toEqual({ fill: '#aabbcc' });
   });
 });
