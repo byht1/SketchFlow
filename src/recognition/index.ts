@@ -13,3 +13,5 @@ export {
   shaftShape,
 } from './connector.ts';
 export type { HeadFit, PathRecognition, ShaftShape } from './connector.ts';
+export { groupOutlines, joinStrokes, JOIN_DISTANCE, MAX_OUTLINE_STROKES } from './group.ts';
+export type { ChainPart, OutlineGroup } from './group.ts';
