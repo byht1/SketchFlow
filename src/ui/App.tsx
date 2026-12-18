@@ -14,7 +14,7 @@ import {
   selectionAfterClick,
 } from '../model/selection.ts';
 import type { ElementIds, ElementRef } from '../model/selection.ts';
-import { setStyle, styleSummary } from '../model/style.ts';
+import { AUTO, MIXED, setStyle, styleSummary } from '../model/style.ts';
 import type { StyleProp } from '../model/style.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 import type { Diagram } from '../model/types.ts';
@@ -58,6 +58,18 @@ import { RecordPanel } from './RecordPanel.tsx';
 import { buildFixture, downloadFixture, isRecordShortcut, recordModeFromUrl } from './record.ts';
 import { isEditableTarget, isFileShortcut, shortcutFor } from './shortcuts.ts';
 import { StylePanel } from './StylePanel.tsx';
+import {
+  endSession,
+  openSession,
+  presetColor,
+  previewPatch,
+  sessionColor,
+  updateDraft,
+} from './colorSession.ts';
+import type { ColorSession } from './colorSession.ts';
+import type { CloseHow } from './ColorPopover.tsx';
+import { PICKER_START } from './palette.ts';
+import { useMyColors } from './useMyColors.ts';
 import { Toolbar } from './Toolbar.tsx';
 import type { ExportKind } from './Toolbar.tsx';
 import {
@@ -191,6 +203,9 @@ export function App(props: AppProps) {
 function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const t = useT();
   const theme = useTheme();
+  const myColors = useMyColors();
+  // The open colour picker: its draft is previewed on `shown`, history is untouched until it closes.
+  const [colorSession, setColorSession] = useState<ColorSession | null>(null);
   // Restore the autosaved diagram (a corrupted one is ignored: start empty).
   const [editor, setEditor] = useState<EditorState>(() =>
     createEditorState(loadAutosave(browserStorage()) ?? undefined),
@@ -795,19 +810,43 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
   const present = editor.history.present;
   // During a gesture the result is a preview only; history is untouched until release.
   // After a layout the view tweens from the old diagram to `present`.
-  const shown = useMemo(
-    () => (gesture ? gestureView(present, gesture) : animatedFrame(present, tween, now)),
-    [present, gesture, tween, now],
-  );
+  // An open colour picker previews its draft on top (see colorSession.ts).
+  const shown = useMemo(() => {
+    const base = gesture ? gestureView(present, gesture) : animatedFrame(present, tween, now);
+    const patch = previewPatch(colorSession);
+    return patch && colorSession ? setStyle(base, colorSession.ids, patch) : base;
+  }, [present, gesture, tween, now, colorSession]);
   const selection = useMemo(
     () => gestureSelection(present, gesture, editor.selection),
     [present, gesture, editor.selection],
   );
   const summary = useMemo(() => styleSummary(present, selection), [present, selection]);
 
-  /** One colour change of the selection = one history entry. */
+  /**
+   * One colour change of the selection = one history entry. A preset keeps the
+   * alpha of a semi-transparent fill (see presetColor).
+   */
   const changeStyle = (prop: StyleProp, color: string | null) => {
-    setEditor((s) => applyEdit(s, setStyle(s.history.present, s.selection, { [prop]: color })));
+    const value = color === null ? null : presetColor(prop, color, summary[prop] ?? AUTO);
+    setEditor((s) => applyEdit(s, setStyle(s.history.present, s.selection, { [prop]: value })));
+  };
+
+  const openPicker = (prop: StyleProp) => {
+    const value = summary[prop];
+    const initial =
+      value && value !== AUTO && value !== MIXED ? value : PICKER_START[theme.resolved][prop];
+    setColorSession(openSession(prop, editor.selection, initial));
+  };
+
+  /** Close the picker: one history entry for the whole session, or none (Escape, no change). */
+  const closePicker = (how: CloseHow) => {
+    if (!colorSession) return;
+    const color = endSession(colorSession, how);
+    setColorSession(null);
+    if (color === null) return;
+    const { ids, prop } = colorSession;
+    setEditor((s) => applyEdit(s, setStyle(s.history.present, ids, { [prop]: color })));
+    myColors.add(color);
   };
 
   const editingView = editing ? labelEditorView(shown, editing) : null;
@@ -910,7 +949,24 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
         onCancelDrag={onCancelDrag}
       />
       {!isSelectionEmpty(selection) && !gesture && (
-        <StylePanel summary={summary} onChange={changeStyle} />
+        <StylePanel
+          summary={summary}
+          onChange={changeStyle}
+          picker={
+            colorSession
+              ? {
+                  prop: colorSession.prop,
+                  color: sessionColor(colorSession),
+                  initial: colorSession.initial,
+                }
+              : null
+          }
+          onOpenPicker={openPicker}
+          onPickerChange={(c) => setColorSession((s) => s && updateDraft(s, c))}
+          onClosePicker={closePicker}
+          myColors={myColors.colors}
+          onRemoveMyColor={myColors.remove}
+        />
       )}
       <div
         className={`sf-empty-hint${isDiagramEmpty(present) && !live ? '' : ' sf-hidden'}`}

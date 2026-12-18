@@ -39,3 +39,13 @@ export const FILL_PRESETS: readonly Swatch[] = [
   { color: '#d0ebff', name: 'colorBlue' },
   { color: '#e5dbff', name: 'colorViolet' },
 ];
+
+/**
+ * Where the picker starts when a property is Auto or Mixed: the colour Auto
+ * shows in each theme (tokens.css: --sf-ink, --sf-node-fill). Opening the
+ * picker changes nothing until the user moves a control.
+ */
+export const PICKER_START: Record<'light' | 'dark', Record<'stroke' | 'fill' | 'text', string>> = {
+  light: { stroke: '#1f2933', fill: '#ffffff', text: '#1f2933' },
+  dark: { stroke: '#e4e7eb', fill: '#1f2228', text: '#e4e7eb' },
+};

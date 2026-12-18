@@ -38,6 +38,13 @@
   /* Connection point dots while an edge end is placed; the port it will snap to. */
   --sf-port: #64748b;
   --sf-port-active: #db2777;
+  /* Colour picker: transparency checkerboard, popover shadow, handle ring, sunken fields. */
+  --sf-checker-a: #ffffff;
+  --sf-checker-b: #dde1e6;
+  --sf-shadow-popover: rgba(15, 23, 42, 0.16);
+  --sf-handle-ring: #ffffff;
+  --sf-handle-shadow: rgba(15, 23, 42, 0.35);
+  --sf-surface-sunken: #f6f7f9;
   font-family:
     system-ui,
     -apple-system,
@@ -76,4 +83,10 @@
   --sf-swatch-border: rgba(255, 255, 255, 0.28);
   --sf-port: #94a3b8;
   --sf-port-active: #f472b6;
+  --sf-checker-a: #3a3f48;
+  --sf-checker-b: #2a2e35;
+  --sf-shadow-popover: rgba(0, 0, 0, 0.55);
+  --sf-handle-ring: #ffffff;
+  --sf-handle-shadow: rgba(0, 0, 0, 0.6);
+  --sf-surface-sunken: #1b1e23;
 }

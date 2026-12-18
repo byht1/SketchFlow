@@ -537,10 +537,14 @@ button.sf-swatch:hover:not(:disabled) {
 }
 
 .sf-swatch[aria-pressed='true'],
-.sf-custom-set,
-.sf-custom:focus-within {
+.sf-custom-set {
   outline: 2px solid var(--sf-live);
   outline-offset: 1px;
+}
+
+button.sf-swatch:focus-visible {
+  outline: 2px solid var(--sf-live);
+  outline-offset: 2px;
 }
 
 button.sf-swatch-auto {
@@ -555,38 +559,505 @@ button.sf-swatch-auto:hover:not(:disabled) {
   filter: none;
 }
 
-.sf-custom {
+/* A transparency checkerboard under a colour (swatches, sliders, previews). */
+.sf-checker {
+  background-color: var(--sf-checker-a);
+  background-image: conic-gradient(
+    var(--sf-checker-b) 25%,
+    transparent 0 50%,
+    var(--sf-checker-b) 0 75%,
+    transparent 0
+  );
+  background-size: 8px 8px;
+}
+
+/* The custom colour trigger: a "+" or the current colour over a checkerboard. */
+button.sf-custom {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  cursor: pointer;
-  background: var(--sf-surface);
-}
-
-/* An empty custom field shows a "+": the native picker opens on click. */
-.sf-custom:not(.sf-custom-set)::after {
-  content: '+';
   color: var(--sf-ink-soft);
-  font-size: 15px;
-  line-height: 1;
 }
 
-.sf-custom input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
+button.sf-custom[aria-expanded='true'] {
+  outline: 2px solid var(--sf-live);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px var(--sf-focus-glow);
+}
+
+button.sf-custom.sf-checker:hover:not(:disabled) {
+  background-color: var(--sf-checker-a);
+}
+
+.sf-custom-plus {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
 }
 
 .sf-custom-chip {
   position: absolute;
   inset: 0;
+  background: var(--sf-chip);
+}
+
+/* --- Colour picker popover ----------------------------------------------------- */
+
+.sf-popover {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  width: 272px;
+  padding: 12px;
+  color: var(--sf-ink);
+  background: var(--sf-surface);
+  border: 1px solid var(--sf-border);
+  border-radius: 16px;
+  box-shadow:
+    0 1px 2px var(--sf-shadow),
+    0 16px 40px var(--sf-shadow-popover);
+  font-size: 12px;
+  animation: sf-popover-in 140ms ease-out;
+}
+
+@keyframes sf-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+.sf-popover-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  animation-name: sf-sheet-in;
+  animation-duration: 180ms;
+}
+
+/* The sheet's grab bar. */
+.sf-popover-sheet::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 8px;
+  border-radius: 2px;
+  background: var(--sf-border);
+}
+
+@keyframes sf-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-popover {
+    animation: none;
+  }
+}
+
+.sf-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -2px 0 10px;
+}
+
+.sf-popover-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+button.sf-popover-done {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sf-accent-text);
+  background: var(--sf-accent-soft);
+  border-color: transparent;
+  border-radius: 999px;
+}
+
+button.sf-popover-done:hover:not(:disabled) {
+  background: var(--sf-accent-soft-hover);
+}
+
+.sf-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sf-picker-area {
+  position: relative;
+  height: 156px;
+  border-radius: 10px;
+  background:
+    linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent),
+    var(--sf-picker-hue);
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sf-popover-sheet .sf-picker-area {
+  height: 180px;
+}
+
+.sf-picker-area,
+.sf-picker-slider {
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sf-picker-handle {
+  position: absolute;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--sf-handle-ring);
+  border-radius: 50%;
+  background: var(--sf-picker-opaque);
+  box-shadow:
+    0 0 0 1px var(--sf-handle-shadow),
+    0 2px 6px var(--sf-handle-shadow);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: box-shadow 120ms;
+}
+
+.sf-picker-area:focus-visible .sf-picker-handle,
+.sf-picker-slider:focus-visible .sf-picker-handle {
+  box-shadow:
+    0 0 0 1px var(--sf-handle-shadow),
+    0 0 0 4px var(--sf-live),
+    0 2px 6px var(--sf-handle-shadow);
+}
+
+.sf-picker-area:active .sf-picker-handle {
+  width: 22px;
+  height: 22px;
+}
+
+.sf-picker-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sf-picker-sliders {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  /* Room for the handles at both ends. */
+  padding: 0 7px;
+}
+
+.sf-picker-slider {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* Taller hit area than the visible track, for fingers. */
+.sf-picker-slider::before {
+  content: '';
+  position: absolute;
+  inset: -8px -7px;
+}
+
+.sf-picker-hue {
+  background: linear-gradient(
+    to right,
+    #f00 0%,
+    #ff0 16.66%,
+    #0f0 33.33%,
+    #0ff 50%,
+    #00f 66.66%,
+    #f0f 83.33%,
+    #f00 100%
+  );
+}
+
+.sf-picker-alpha {
+  background-color: var(--sf-checker-a);
+  background-image: conic-gradient(
+    var(--sf-checker-b) 25%,
+    transparent 0 50%,
+    var(--sf-checker-b) 0 75%,
+    transparent 0
+  );
+  background-size: 8px 8px;
+}
+
+.sf-picker-alpha-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to right, transparent, var(--sf-picker-opaque));
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+}
+
+.sf-picker-slider .sf-picker-handle {
+  top: 50%;
+}
+
+.sf-picker-handle-hue {
+  background: var(--sf-picker-hue);
+}
+
+.sf-picker-handle-alpha {
+  background: var(--sf-picker-color);
+}
+
+/* Before | after, over a checkerboard. */
+.sf-picker-compare {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: 44px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+}
+
+/* The border on top of both halves, so a white or pale colour keeps its edge. */
+.sf-picker-compare::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+  pointer-events: none;
+}
+
+button.sf-picker-before,
+.sf-picker-after {
+  position: relative;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.sf-picker-before > span,
+.sf-picker-after > span {
+  position: absolute;
+  inset: 0;
+}
+
+button.sf-picker-before:hover:not(:disabled) {
+  background-color: var(--sf-checker-a);
+}
+
+button.sf-picker-before:focus-visible {
+  outline: 2px solid var(--sf-live);
+  outline-offset: -2px;
+}
+
+button.sf-picker-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--sf-ink-soft);
+  border-radius: 10px;
+}
+
+button.sf-picker-icon-button:hover:not(:disabled) {
+  color: var(--sf-ink);
+}
+
+.sf-picker-icon-button .sf-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sf-picker-fields {
+  display: grid;
+  grid-template-columns: 1fr 76px;
+  gap: 8px;
+}
+
+.sf-picker-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sf-picker-caption {
+  color: var(--sf-ink-soft);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.sf-picker-input-wrap {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--sf-surface-sunken);
+  border: 1px solid var(--sf-border);
+  border-radius: 8px;
+  transition:
+    border-color 120ms,
+    box-shadow 120ms;
+}
+
+.sf-picker-input-wrap:focus-within {
+  border-color: var(--sf-live);
+  box-shadow: 0 0 0 3px var(--sf-focus-glow);
+}
+
+.sf-picker-input-wrap:has(input[aria-invalid='true']) {
+  border-color: var(--sf-error);
+}
+
+.sf-picker-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+  color: var(--sf-ink);
+  text-transform: uppercase;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.sf-picker-prefix,
+.sf-picker-suffix {
+  color: var(--sf-ink-soft);
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+}
+
+.sf-picker-prefix {
+  margin-right: 2px;
+}
+
+.sf-picker-opacity input {
+  text-align: right;
+}
+
+.sf-picker-suffix {
+  margin-left: 2px;
+}
+
+.sf-picker-mine {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sf-border);
+}
+
+.sf-picker-empty {
+  margin: 0;
+  color: var(--sf-ink-soft);
+}
+
+.sf-picker-mine-list {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.sf-popover-sheet .sf-picker-mine-list {
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+}
+
+.sf-picker-mine-item {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+button.sf-picker-mine-swatch {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+  transition: transform 120ms;
+}
+
+button.sf-picker-mine-swatch:hover:not(:disabled) {
+  background-color: var(--sf-checker-a);
+  transform: scale(1.1);
+}
+
+.sf-picker-mine-swatch > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--sf-swatch-border);
+}
+
+button.sf-picker-mine-swatch[aria-pressed='true'],
+button.sf-picker-mine-swatch:focus-visible {
+  outline: 2px solid var(--sf-live);
+  outline-offset: 2px;
+}
+
+button.sf-picker-mine-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--sf-ink);
+  background: var(--sf-surface);
+  border: 1px solid var(--sf-border);
+  border-radius: 50%;
+  box-shadow: 0 1px 3px var(--sf-shadow-menu);
+}
+
+.sf-picker-mine-item:hover button.sf-picker-mine-remove,
+.sf-picker-mine-item:focus-within button.sf-picker-mine-remove {
+  display: inline-flex;
+}
+
+.sf-picker-mine-remove svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
 }
 
 /* --- Canvas: selection handles and tool feedback ----------------------------------- */

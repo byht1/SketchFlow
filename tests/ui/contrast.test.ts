@@ -94,6 +94,14 @@ const PAIRS: [string, string, number][] = [
   ['--sf-port', '--sf-node-fill', 3],
   ['--sf-port-active', '--sf-bg', 3],
   ['--sf-port-active', '--sf-node-fill', 3],
+  // Colour picker: field text, captions, focus and error borders on the sunken fields;
+  // the handle ring on its shadow.
+  ['--sf-ink', '--sf-surface-sunken', 4.5],
+  ['--sf-ink-soft', '--sf-surface-sunken', 4.5],
+  ['--sf-ink-soft', '--sf-surface', 4.5],
+  ['--sf-accent-text', '--sf-accent-soft', 4.5],
+  ['--sf-live', '--sf-surface-sunken', 3],
+  ['--sf-error', '--sf-surface-sunken', 3],
 ];
 
 describe('theme contrast (WCAG AA)', () => {
@@ -132,6 +140,23 @@ describe('theme contrast (WCAG AA)', () => {
     for (const fill of ['#000000', '#ffffff', '#777777', '#1c7ed6', '#e03131', '#ffff00'])
       expect(contrast(hex(readableTextOn(fill)), hex(fill))).toBeGreaterThanOrEqual(3);
   });
+  for (const [name, vars] of Object.entries(themes)) {
+    it(`${name}: the transparency checkerboard is visible but quiet`, () => {
+      const ratio = contrast(
+        parseColor(vars['--sf-checker-a']!),
+        parseColor(vars['--sf-checker-b']!),
+      );
+      expect(ratio).toBeGreaterThanOrEqual(1.15);
+      expect(ratio).toBeLessThanOrEqual(1.6);
+    });
+    it(`${name}: the picker handle ring stands out from its shadow`, () => {
+      const bg = parseColor(vars['--sf-surface']!);
+      const ring = over(parseColor(vars['--sf-handle-ring']!), bg);
+      const shadow = over(parseColor(vars['--sf-handle-shadow']!), bg);
+      expect(contrast(ring, shadow)).toBeGreaterThanOrEqual(1.5);
+    });
+  }
+
   it('has 8 distinct presets of each kind', () => {
     expect(new Set(INK_PRESETS.map((p) => p.color)).size).toBe(8);
     expect(new Set(FILL_PRESETS.map((p) => p.color)).size).toBe(8);
