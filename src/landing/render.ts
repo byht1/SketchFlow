@@ -21,6 +21,9 @@ import type { AlignedSamples } from './sample.ts';
 /** Absolute address of the published site (for crawlers: canonical URL, og:image). */
 export const SITE_URL = 'https://byht1.github.io/SketchFlow/';
 
+/** Preview image for link cards (public/og.png, made by `npm run og`). Must be absolute. */
+export const OG_IMAGE_URL = `${SITE_URL}og.png`;
+
 export interface LandingState {
   lang: Language;
   theme: ThemeMode;
@@ -44,6 +47,11 @@ export function renderHead(lang: Language): string {
     `<meta property="og:url" content="${SITE_URL}" />`,
     `<meta property="og:title" content="${t('metaTitle')}" />`,
     `<meta property="og:description" content="${t('metaDescription')}" />`,
+    `<meta property="og:image" content="${OG_IMAGE_URL}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${t('illustrationAlignedAlt')}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
   ].join('\n    ');
 }
 

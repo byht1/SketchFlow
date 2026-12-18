@@ -85,6 +85,9 @@ describe('landing page content', () => {
     expect(head).toContain(`<title>${landingText('en', 'metaTitle')}</title>`);
     expect(head).toContain(`property="og:url" content="${SITE_URL}"`);
     expect(head).toContain('property="og:description"');
+    expect(head).toContain(
+      'property="og:image" content="https://byht1.github.io/SketchFlow/og.png"',
+    );
   });
 });
 

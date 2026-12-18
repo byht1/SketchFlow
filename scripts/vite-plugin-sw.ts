@@ -31,10 +31,14 @@ export function listFiles(dir: string): string[] {
   return out.sort();
 }
 
-/** Files worth precaching: everything except the worker itself, source maps and dotfiles. */
+/** Files only crawlers fetch (the Open Graph preview image): not worth caching. */
+const NOT_PRECACHED = new Set([SW_FILE, 'og.png']);
+
+/** Files worth precaching: everything except the worker itself, crawler-only files, source maps and dotfiles. */
 export const precacheList = (files: readonly string[]): string[] =>
   files.filter(
-    (f) => f !== SW_FILE && !f.endsWith('.map') && !f.split('/').some((s) => s.startsWith('.')),
+    (f) =>
+      !NOT_PRECACHED.has(f) && !f.endsWith('.map') && !f.split('/').some((s) => s.startsWith('.')),
   );
 
 /**

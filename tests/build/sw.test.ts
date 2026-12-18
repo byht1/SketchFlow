@@ -29,11 +29,10 @@ describe('service worker generation', () => {
     ]);
   });
 
-  it('precaches everything except itself, source maps and dotfiles', () => {
-    expect(precacheList(['index.html', 'sw.js', 'a.js.map', '.nojekyll', 'assets/x.js'])).toEqual([
-      'index.html',
-      'assets/x.js',
-    ]);
+  it('precaches everything except itself, og.png, source maps and dotfiles', () => {
+    expect(
+      precacheList(['index.html', 'sw.js', 'og.png', 'a.js.map', '.nojekyll', 'assets/x.js']),
+    ).toEqual(['index.html', 'assets/x.js']);
   });
 
   it('versions the cache by content', () => {
