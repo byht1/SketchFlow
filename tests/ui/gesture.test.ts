@@ -123,12 +123,17 @@ describe('hitTest', () => {
 });
 
 describe('dragTargets', () => {
-  const sel = { nodeIds: ['a', 'b'], edgeIds: ['e'], strokeIds: ['f'] };
+  const sel = { nodeIds: ['a', 'b'], edgeIds: ['e'], strokeIds: ['f'], textIds: [] };
   it('drags the whole selection when the node is part of it', () => {
     expect(dragTargets(sel, 'a')).toBe(sel);
   });
   it('drags only the node otherwise', () => {
-    expect(dragTargets(sel, 'z')).toEqual({ nodeIds: ['z'], edgeIds: [], strokeIds: [] });
+    expect(dragTargets(sel, 'z')).toEqual({
+      nodeIds: ['z'],
+      edgeIds: [],
+      strokeIds: [],
+      textIds: [],
+    });
   });
 });
 

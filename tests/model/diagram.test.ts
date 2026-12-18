@@ -20,6 +20,7 @@ describe('diagram ops', () => {
       nodes: {},
       edges: {},
       freeStrokes: {},
+      texts: {},
       settings: { direction: 'DOWN', autoLayout: false },
     });
   });

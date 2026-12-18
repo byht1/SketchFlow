@@ -57,7 +57,7 @@ describe('serialize / deserialize', () => {
     f.diagram.extra = 1;
     const d = deserialize(JSON.stringify(f));
     expect(Object.keys(d.nodes.a!).sort()).toEqual(['bounds', 'id', 'label', 'shape']);
-    expect(Object.keys(d).sort()).toEqual(['edges', 'freeStrokes', 'nodes', 'settings']);
+    expect(Object.keys(d).sort()).toEqual(['edges', 'freeStrokes', 'nodes', 'settings', 'texts']);
   });
 });
 
@@ -70,8 +70,8 @@ describe('deserialize rejects invalid input', () => {
       () => JSON.stringify({ format: 'drawio', version: 1, diagram: {} }),
       /format/,
     ],
-    ['a newer version', () => wrap({}, { version: 2 }), /Unsupported SketchFlow file version 2/],
-    ['a bad version', () => wrap({}, { version: '1' }), /version must be 1/],
+    ['a newer version', () => wrap({}, { version: 3 }), /Unsupported SketchFlow file version 3/],
+    ['a bad version', () => wrap({}, { version: '1' }), /version must be 1 to 2/],
     [
       'a missing diagram',
       () => JSON.stringify({ format: 'sketchflow', version: 1 }),

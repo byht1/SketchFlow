@@ -16,6 +16,7 @@
 import { distance } from '../geometry/vec.ts';
 import { distanceToPolyline } from '../geometry/path.ts';
 import type { Vec } from '../geometry/types.ts';
+import { emptySelection } from '../model/selection.ts';
 import type { ElementIds, ElementRef } from '../model/selection.ts';
 import { containsPoint, distanceToOutline } from '../model/shapeGeometry.ts';
 import type { Diagram, DiagramNode } from '../model/types.ts';
@@ -80,9 +81,7 @@ export function hitTest(d: Diagram, p: Vec, tolerance = HIT_TOLERANCE): ElementR
 
 /** What a drag that grabbed `nodeId` moves: the selection if it holds the node, else the node. */
 export function dragTargets(selection: ElementIds, nodeId: string): ElementIds {
-  return selection.nodeIds.includes(nodeId)
-    ? selection
-    : { nodeIds: [nodeId], edgeIds: [], strokeIds: [] };
+  return selection.nodeIds.includes(nodeId) ? selection : { ...emptySelection, nodeIds: [nodeId] };
 }
 
 /** Max time (ms) between two taps of a double-tap (touch and pen). */

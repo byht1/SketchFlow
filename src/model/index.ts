@@ -3,8 +3,13 @@ export type {
   DiagramEdge,
   DiagramNode,
   EdgeEnd,
+  EdgeStyle,
   FreeStroke,
+  FreeText,
   LayoutDirection,
+  NodeStyle,
+  StrokeStyle,
+  TextStyle,
 } from './types.ts';
 export { SHAPE_KINDS, isShapeKind } from './shapeKinds.ts';
 export type { ShapeKind } from './shapeKinds.ts';
@@ -15,3 +20,6 @@ export * from './selection.ts';
 export * from './shapeGeometry.ts';
 export * from './history.ts';
 export * from './label.ts';
+export * from './freeText.ts';
+export * from './style.ts';
+export * from './resize.ts';

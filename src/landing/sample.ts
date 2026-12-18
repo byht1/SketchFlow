@@ -72,6 +72,7 @@ export function sketchDiagram(labels: SampleLabels): Diagram {
     nodes: Object.fromEntries(nodes.map((n) => [n.id, n])),
     edges: Object.fromEntries(edges.map((e) => [e.id, e])),
     freeStrokes: {},
+    texts: {},
     settings: { direction: 'DOWN', autoLayout: false },
   };
 }

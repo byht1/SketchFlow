@@ -94,7 +94,7 @@ describe('moveFreeStrokes / moveElements', () => {
   it('moves a mixed selection, including unbound ends of selected edges', () => {
     const m = moveElements(
       sample(),
-      { nodeIds: ['a'], edgeIds: ['free'], strokeIds: ['s'] },
+      { nodeIds: ['a'], edgeIds: ['free'], strokeIds: ['s'], textIds: [] },
       10,
       0,
     );
@@ -113,7 +113,7 @@ describe('deleteElements', () => {
   });
 
   it('deletes edges and free strokes', () => {
-    const m = deleteElements(sample(), { edgeIds: ['ab'], strokeIds: ['s'] });
+    const m = deleteElements(sample(), { edgeIds: ['ab'], strokeIds: ['s'], textIds: [] });
     expect(m.edges.ab).toBeUndefined();
     expect(m.freeStrokes.s).toBeUndefined();
     expect(Object.keys(m.nodes)).toHaveLength(3);

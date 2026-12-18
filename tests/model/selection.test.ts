@@ -18,14 +18,14 @@ describe('selection', () => {
 
   it('click selects only the hit element', () => {
     const s = selectionAfterClick({ ...emptySelection, edgeIds: ['x'] }, a, false);
-    expect(s).toEqual({ nodeIds: ['a'], edgeIds: [], strokeIds: [] });
+    expect(s).toEqual({ nodeIds: ['a'], edgeIds: [], strokeIds: [], textIds: [] });
   });
 
   it('shift+click toggles the hit element', () => {
     const s1 = selectionAfterClick({ ...emptySelection, nodeIds: ['a'] }, e, true);
-    expect(s1).toEqual({ nodeIds: ['a'], edgeIds: ['e'], strokeIds: [] });
+    expect(s1).toEqual({ nodeIds: ['a'], edgeIds: ['e'], strokeIds: [], textIds: [] });
     const s2 = selectionAfterClick(s1, a, true);
-    expect(s2).toEqual({ nodeIds: [], edgeIds: ['e'], strokeIds: [] });
+    expect(s2).toEqual({ nodeIds: [], edgeIds: ['e'], strokeIds: [], textIds: [] });
     expect(isSelected(s2, e)).toBe(true);
   });
 
@@ -42,9 +42,14 @@ describe('selection', () => {
       bounds: { x: 0, y: 0, width: 1, height: 1 },
       label: '',
     });
-    const s = { nodeIds: ['a', 'gone'], edgeIds: ['e'], strokeIds: [] };
-    expect(pruneSelection(d, s)).toEqual({ nodeIds: ['a'], edgeIds: [], strokeIds: [] });
-    const ok = { nodeIds: ['a'], edgeIds: [], strokeIds: [] };
+    const s = { nodeIds: ['a', 'gone'], edgeIds: ['e'], strokeIds: [], textIds: [] };
+    expect(pruneSelection(d, s)).toEqual({
+      nodeIds: ['a'],
+      edgeIds: [],
+      strokeIds: [],
+      textIds: [],
+    });
+    const ok = { nodeIds: ['a'], edgeIds: [], strokeIds: [], textIds: [] };
     expect(pruneSelection(d, ok)).toBe(ok);
   });
 });

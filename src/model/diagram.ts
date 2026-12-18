@@ -13,6 +13,7 @@ export function emptyDiagram(): Diagram {
     nodes: {},
     edges: {},
     freeStrokes: {},
+    texts: {},
     settings: { direction: 'DOWN', autoLayout: false },
   };
 }
@@ -86,5 +87,8 @@ export function clearDiagram(d: Diagram): Diagram {
 }
 
 export const isDiagramEmpty = (d: Diagram): boolean =>
-  Object.keys(d.nodes).length + Object.keys(d.edges).length + Object.keys(d.freeStrokes).length ===
+  Object.keys(d.nodes).length +
+    Object.keys(d.edges).length +
+    Object.keys(d.freeStrokes).length +
+    Object.keys(d.texts).length ===
   0;

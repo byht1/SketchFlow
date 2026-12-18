@@ -5,9 +5,11 @@ export interface ElementIds {
   nodeIds: string[];
   edgeIds: string[];
   strokeIds: string[];
+  textIds: string[];
 }
 
-export type ElementType = 'node' | 'edge' | 'free';
+/** 'free' is a free stroke, 'text' a free text. */
+export type ElementType = 'node' | 'edge' | 'free' | 'text';
 
 /** One element of the diagram, e.g. the result of a hit test. */
 export interface ElementRef {
@@ -19,13 +21,36 @@ export const emptySelection: ElementIds = Object.freeze({
   nodeIds: [],
   edgeIds: [],
   strokeIds: [],
+  textIds: [],
 }) as ElementIds;
 
-const keyOf = (type: ElementType): keyof ElementIds =>
-  type === 'node' ? 'nodeIds' : type === 'edge' ? 'edgeIds' : 'strokeIds';
+const KEYS: Record<ElementType, keyof ElementIds> = {
+  node: 'nodeIds',
+  edge: 'edgeIds',
+  free: 'strokeIds',
+  text: 'textIds',
+};
+const keyOf = (type: ElementType): keyof ElementIds => KEYS[type];
 
 export const isSelectionEmpty = (s: ElementIds): boolean =>
-  s.nodeIds.length + s.edgeIds.length + s.strokeIds.length === 0;
+  s.nodeIds.length + s.edgeIds.length + s.strokeIds.length + s.textIds.length === 0;
+
+/** Every element of `ids` as a list of refs. */
+export const refsOf = (ids: ElementIds): ElementRef[] =>
+  (Object.keys(KEYS) as ElementType[]).flatMap((type) =>
+    ids[KEYS[type]].map((id) => ({ type, id })),
+  );
+
+/** The union of two selections (ids of `b` not in `a` are appended). */
+export function mergeSelection(a: ElementIds, b: ElementIds): ElementIds {
+  const join = (x: string[], y: string[]) => [...x, ...y.filter((id) => !x.includes(id))];
+  return {
+    nodeIds: join(a.nodeIds, b.nodeIds),
+    edgeIds: join(a.edgeIds, b.edgeIds),
+    strokeIds: join(a.strokeIds, b.strokeIds),
+    textIds: join(a.textIds, b.textIds),
+  };
+}
 
 export const isSelected = (s: ElementIds, ref: ElementRef): boolean =>
   s[keyOf(ref.type)].includes(ref.id);
@@ -63,9 +88,11 @@ export function pruneSelection(d: Diagram, s: ElementIds): ElementIds {
   const nodeIds = s.nodeIds.filter((id) => id in d.nodes);
   const edgeIds = s.edgeIds.filter((id) => id in d.edges);
   const strokeIds = s.strokeIds.filter((id) => id in d.freeStrokes);
+  const textIds = s.textIds.filter((id) => id in d.texts);
   const same =
     nodeIds.length === s.nodeIds.length &&
     edgeIds.length === s.edgeIds.length &&
-    strokeIds.length === s.strokeIds.length;
-  return same ? s : { nodeIds, edgeIds, strokeIds };
+    strokeIds.length === s.strokeIds.length &&
+    textIds.length === s.textIds.length;
+  return same ? s : { nodeIds, edgeIds, strokeIds, textIds };
 }

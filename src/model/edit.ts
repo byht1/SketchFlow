@@ -10,7 +10,7 @@ import type { Diagram, DiagramEdge, EdgeEnd } from './types.ts';
 const shift = (p: Vec, dx: number, dy: number): Vec => ({ x: p.x + dx, y: p.y + dy });
 
 /**
- * Move nodes, free strokes and the unbound ends of selected edges by (dx, dy).
+ * Move nodes, free strokes, free texts and the unbound ends of selected edges by (dx, dy).
  *
  * Edges bound to a moved node follow it automatically (see edgePolyline). Layout
  * waypoints (and label position) of an affected edge are translated when the whole
@@ -27,7 +27,14 @@ export function moveElements(
   const nodeIds = new Set((ids.nodeIds ?? []).filter((id) => id in d.nodes));
   const edgeIds = new Set((ids.edgeIds ?? []).filter((id) => id in d.edges));
   const strokeIds = (ids.strokeIds ?? []).filter((id) => id in d.freeStrokes);
-  if (nodeIds.size + edgeIds.size + strokeIds.length === 0) return d;
+  const textIds = (ids.textIds ?? []).filter((id) => id in d.texts);
+  if (nodeIds.size + edgeIds.size + strokeIds.length + textIds.length === 0) return d;
+
+  const texts = { ...d.texts };
+  for (const id of textIds) {
+    const t = texts[id]!;
+    texts[id] = { ...t, position: shift(t.position, dx, dy) };
+  }
 
   const nodes = { ...d.nodes };
   for (const id of nodeIds) {
@@ -75,6 +82,7 @@ export function moveElements(
     nodes: nodeIds.size > 0 ? nodes : d.nodes,
     edges: edgesChanged ? edges : d.edges,
     freeStrokes: strokeIds.length > 0 ? freeStrokes : d.freeStrokes,
+    texts: textIds.length > 0 ? texts : d.texts,
   };
 }
 
@@ -96,6 +104,7 @@ export function deleteElements(d: Diagram, ids: Partial<ElementIds>): Diagram {
   const nodeIds = new Set((ids.nodeIds ?? []).filter((id) => id in d.nodes));
   const strokeIds = (ids.strokeIds ?? []).filter((id) => id in d.freeStrokes);
   const edgeIds = new Set((ids.edgeIds ?? []).filter((id) => id in d.edges));
+  const textIds = new Set((ids.textIds ?? []).filter((id) => id in d.texts));
   for (const e of Object.values(d.edges)) {
     if (
       (e.source.nodeId !== null && nodeIds.has(e.source.nodeId)) ||
@@ -103,7 +112,7 @@ export function deleteElements(d: Diagram, ids: Partial<ElementIds>): Diagram {
     )
       edgeIds.add(e.id);
   }
-  if (nodeIds.size + edgeIds.size + strokeIds.length === 0) return d;
+  if (nodeIds.size + edgeIds.size + strokeIds.length + textIds.size === 0) return d;
 
   const without = <T>(rec: Record<string, T>, drop: { has(id: string): boolean }) =>
     Object.fromEntries(Object.entries(rec).filter(([id]) => !drop.has(id)));
@@ -112,5 +121,6 @@ export function deleteElements(d: Diagram, ids: Partial<ElementIds>): Diagram {
     nodes: nodeIds.size > 0 ? without(d.nodes, nodeIds) : d.nodes,
     edges: edgeIds.size > 0 ? without(d.edges, edgeIds) : d.edges,
     freeStrokes: strokeIds.length > 0 ? without(d.freeStrokes, new Set(strokeIds)) : d.freeStrokes,
+    texts: textIds.size > 0 ? without(d.texts, textIds) : d.texts,
   };
 }

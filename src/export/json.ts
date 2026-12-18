@@ -1,5 +1,9 @@
 /**
- * SketchFlow's own file format: `{ format: 'sketchflow', version: 1, diagram }`.
+ * SketchFlow's own file format: `{ format: 'sketchflow', version: 2, diagram }`.
+ *
+ * Version 2 added free text (`diagram.texts`) and colours (`style` on nodes,
+ * edges, free strokes and free texts; each colour `#rrggbb`). Version 1 files are
+ * still read: `migrate` turns them into version 2 (no texts, no colours).
  *
  * `deserialize` never trusts its input: it checks every field, copies only known
  * fields into fresh objects, and throws a descriptive Error on anything invalid.
@@ -9,26 +13,31 @@
 import type { Vec } from '../geometry/types.ts';
 import { emptyDiagram } from '../model/diagram.ts';
 import { MAX_LABEL_LENGTH } from '../model/label.ts';
+import { STYLE_PROPS, parseHexColor } from '../model/style.ts';
+import type { StyleProp } from '../model/style.ts';
 import type {
   Diagram,
   DiagramEdge,
   DiagramNode,
   EdgeEnd,
   FreeStroke,
+  FreeText,
   LayoutDirection,
 } from '../model/types.ts';
 import { SHAPE_KINDS } from '../model/shapeKinds.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 
 export const FILE_FORMAT = 'sketchflow';
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;
+/** Oldest version `deserialize` still reads (and migrates). */
+export const OLDEST_FILE_VERSION = 1;
 export const FILE_EXTENSION = '.sketchflow.json';
 
 /** Upper bounds that keep a hostile file from exhausting memory or the renderer. */
 export const LIMITS = {
   /** Characters of JSON text. */
   jsonLength: 20_000_000,
-  /** Nodes, edges and free strokes, each. */
+  /** Nodes, edges, free strokes and free texts, each. */
   elements: 10_000,
   /** Points of one free stroke or waypoints of one edge. */
   points: 20_000,
@@ -139,21 +148,52 @@ function record<T>(
   return out;
 }
 
+/**
+ * An element's `style`: only the properties its type supports are read, each must
+ * be a `#rrggbb` colour (stored in lower case). Anything else (names, `url(...)`,
+ * CSS fragments) is rejected. Undefined or empty → no style.
+ */
+function parseStyle<P extends StyleProp>(
+  v: unknown,
+  path: string,
+  props: readonly P[],
+): Partial<Record<P, string>> | undefined {
+  if (v === undefined) return undefined;
+  const o = obj(v, path);
+  const out: Partial<Record<P, string>> = {};
+  for (const p of props) {
+    if (o[p] === undefined) continue;
+    const color = parseHexColor(o[p]);
+    if (color === null) fail(`${path}.${p}`, 'must be a colour like #1a2b3c');
+    out[p] = color!;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Set `el.style` when the parsed style is not empty. */
+function withStyle<T extends { style?: object }>(el: T, style: T['style'] | undefined): T {
+  if (style) el.style = style;
+  return el;
+}
+
 function parseNode(o: Record<string, unknown>, path: string, nodeId: string): DiagramNode {
   if (!SHAPES.includes(o.shape as ShapeKind))
     fail(`${path}.shape`, `must be one of ${SHAPES.join(', ')}`);
   const b = obj(o.bounds, `${path}.bounds`);
-  return {
-    id: nodeId,
-    shape: o.shape as ShapeKind,
-    bounds: {
-      x: num(b.x, `${path}.bounds.x`),
-      y: num(b.y, `${path}.bounds.y`),
-      width: num(b.width, `${path}.bounds.width`, 0),
-      height: num(b.height, `${path}.bounds.height`, 0),
+  return withStyle<DiagramNode>(
+    {
+      id: nodeId,
+      shape: o.shape as ShapeKind,
+      bounds: {
+        x: num(b.x, `${path}.bounds.x`),
+        y: num(b.y, `${path}.bounds.y`),
+        width: num(b.width, `${path}.bounds.width`, 0),
+        height: num(b.height, `${path}.bounds.height`, 0),
+      },
+      label: label(o.label, `${path}.label`),
     },
-    label: label(o.label, `${path}.label`),
-  };
+    parseStyle(o.style, `${path}.style`, STYLE_PROPS.node),
+  );
 }
 
 function parseEnd(v: unknown, path: string): EdgeEnd {
@@ -173,11 +213,33 @@ function parseEdge(o: Record<string, unknown>, path: string, edgeId: string): Di
     label: label(o.label, `${path}.label`),
   };
   if (o.labelPos !== undefined) edge.labelPos = vec(o.labelPos, `${path}.labelPos`);
-  return edge;
+  return withStyle(edge, parseStyle(o.style, `${path}.style`, STYLE_PROPS.edge));
 }
 
 function parseStroke(o: Record<string, unknown>, path: string, strokeId: string): FreeStroke {
-  return { id: strokeId, points: vecs(o.points, `${path}.points`, 1) };
+  return withStyle<FreeStroke>(
+    { id: strokeId, points: vecs(o.points, `${path}.points`, 1) },
+    parseStyle(o.style, `${path}.style`, STYLE_PROPS.free),
+  );
+}
+
+function parseText(o: Record<string, unknown>, path: string, textId: string): FreeText {
+  const text = str(o.text, `${path}.text`, MAX_LABEL_LENGTH);
+  if (text.trim() === '') fail(`${path}.text`, 'must not be empty');
+  return withStyle<FreeText>(
+    { id: textId, position: vec(o.position, `${path}.position`), text },
+    parseStyle(o.style, `${path}.style`, STYLE_PROPS.text),
+  );
+}
+
+/**
+ * Bring an older file up to FILE_VERSION. Version 1 had no free texts and no
+ * colours, so its diagram is used as is with `texts: {}`.
+ */
+export function migrate(file: Record<string, unknown>): Record<string, unknown> {
+  if (file.version !== 1) return file;
+  const diagram = isObject(file.diagram) ? { ...file.diagram, texts: {} } : file.diagram;
+  return { ...file, version: 2, diagram };
 }
 
 function parseSettings(v: unknown): Diagram['settings'] {
@@ -211,25 +273,26 @@ export function deserialize(json: string): Diagram {
       { cause: err },
     );
   }
-  const file = obj(data, 'file');
-  if (file.format !== FILE_FORMAT)
+  const raw = obj(data, 'file');
+  if (raw.format !== FILE_FORMAT)
     fail('format', `must be "${FILE_FORMAT}" (not a SketchFlow file)`, 'not-sketchflow');
-  if (file.version !== FILE_VERSION) {
-    if (typeof file.version === 'number' && file.version > FILE_VERSION)
-      throw new SketchFlowFileError(
-        'newer-version',
-        `Unsupported SketchFlow file version ${file.version}: this app reads version ${FILE_VERSION}. Update SketchFlow.`,
-      );
-    fail('version', `must be ${FILE_VERSION}`);
-  }
+  if (typeof raw.version === 'number' && raw.version > FILE_VERSION)
+    throw new SketchFlowFileError(
+      'newer-version',
+      `Unsupported SketchFlow file version ${raw.version}: this app reads versions ${OLDEST_FILE_VERSION} to ${FILE_VERSION}. Update SketchFlow.`,
+    );
+  if (!Number.isInteger(raw.version) || (raw.version as number) < OLDEST_FILE_VERSION)
+    fail('version', `must be ${OLDEST_FILE_VERSION} to ${FILE_VERSION}`);
+  const file = migrate(raw);
   const d = obj(file.diagram, 'diagram');
   const nodes = record(d.nodes, 'diagram.nodes', parseNode);
   const edges = record(d.edges, 'diagram.edges', parseEdge);
   const freeStrokes = record(d.freeStrokes, 'diagram.freeStrokes', parseStroke);
+  const texts = record(d.texts, 'diagram.texts', parseText);
   // Unbind ends that point at missing nodes.
   for (const e of Object.values(edges)) {
     for (const end of [e.source, e.target])
       if (end.nodeId !== null && !Object.hasOwn(nodes, end.nodeId)) end.nodeId = null;
   }
-  return { nodes, edges, freeStrokes, settings: parseSettings(d.settings) };
+  return { nodes, edges, freeStrokes, texts, settings: parseSettings(d.settings) };
 }
