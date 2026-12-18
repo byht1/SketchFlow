@@ -16,7 +16,8 @@
  *   freehand shape, and an edge cell with points is how it stores polylines.
  * - Free texts become `text` cells (no border, no fill).
  * - Explicit colours become `strokeColor`, `fillColor` and `fontColor`; auto
- *   colours are left to draw.io's defaults (dark on white).
+ *   colours are left to draw.io's defaults (dark on white). A semi-transparent
+ *   colour adds `strokeOpacity`, `fillOpacity` or `textOpacity` (0–100).
  * - Labels use `html=1`, so they are HTML-escaped first (line breaks → `<br>`),
  *   then XML-escaped.
  */
@@ -30,6 +31,7 @@ import { edgePolyline } from '../render/edgeGeometry.ts';
 import type { ShapeKind } from '../model/shapeKinds.ts';
 import { freeTextBox } from '../model/freeText.ts';
 import type { Diagram, DiagramEdge, DiagramNode, FreeText } from '../model/types.ts';
+import { alphaToPercent, splitAlpha } from '../model/color.ts';
 import { nodePaint } from '../render/paint.ts';
 import { escapeXml, fmt } from './xml.ts';
 
@@ -88,11 +90,18 @@ export function portFraction(n: DiagramNode, port: Port): { x: number; y: number
   return { x: frac(p.x - x, width), y: frac(p.y - y, height) };
 }
 
+/** `colorKey=#rrggbb;` plus `opacityKey=NN;` (0–100) when `color` is semi-transparent. */
+function colorKeys(colorKey: string, opacityKey: string, color: string | undefined): string {
+  if (!color) return '';
+  const { hex, alpha } = splitAlpha(color);
+  return `${colorKey}=${hex};${alpha < 1 ? `${opacityKey}=${alphaToPercent(alpha)};` : ''}`;
+}
+
 /** draw.io colour keys for the explicit colours (auto colours are left to draw.io). */
-const colorStyle = (c: { stroke?: string; fill?: string; text?: string }): string =>
-  (c.stroke ? `strokeColor=${c.stroke};` : '') +
-  (c.fill ? `fillColor=${c.fill};` : '') +
-  (c.text ? `fontColor=${c.text};` : '');
+export const colorStyle = (c: { stroke?: string; fill?: string; text?: string }): string =>
+  colorKeys('strokeColor', 'strokeOpacity', c.stroke) +
+  colorKeys('fillColor', 'fillOpacity', c.fill) +
+  colorKeys('fontColor', 'textOpacity', c.text);
 
 function vertex(n: DiagramNode): string {
   const { x, y, width, height } = n.bounds;
@@ -160,7 +169,7 @@ function strokeCell(id: string, raw: readonly Vec[], color = '#52606d'): string 
   const arr =
     inner.length > 0 ? `<Array as="points">${inner.map((p) => point(p)).join('')}</Array>` : '';
   return (
-    `<mxCell id="${cellId('stroke', id)}" value="" style="endArrow=none;html=1;curved=1;strokeColor=${color};" edge="1" parent="1">` +
+    `<mxCell id="${cellId('stroke', id)}" value="" style="endArrow=none;html=1;curved=1;${colorStyle({ stroke: color })}" edge="1" parent="1">` +
     `<mxGeometry relative="1" as="geometry">${point(first, 'sourcePoint')}${point(last, 'targetPoint')}${arr}</mxGeometry></mxCell>`
   );
 }

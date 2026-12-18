@@ -90,6 +90,7 @@ import {
 } from './tools.ts';
 import type { Tool, ToolState } from './tools.ts';
 import { useCanvasGestures } from './useCanvasGestures.ts';
+import { THEME_COLORS } from './theme.ts';
 import { useTheme } from './useTheme.ts';
 import {
   browserStorage,
@@ -883,7 +884,7 @@ function Editor({ recognizer = defaultRecognizer }: AppProps) {
       >
         <DotGrid />
         <DiagramDefs />
-        <DiagramView diagram={shown} />
+        <DiagramView diagram={shown} under={THEME_COLORS[theme.resolved]} />
         <SelectionOverlay
           diagram={shown}
           selection={selection}

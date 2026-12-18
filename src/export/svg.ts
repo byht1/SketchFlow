@@ -3,6 +3,8 @@
  * external CSS), a white background and a viewBox fitted to the content. Labels
  * are laid out exactly like on the canvas (see render/labels.ts). Explicit
  * element colours are used as they are; auto colours use the light SVG_COLORS.
+ * A semi-transparent colour is written as `#rrggbb` plus `fill-opacity` /
+ * `stroke-opacity` (not `#rrggbbaa`), which every SVG reader understands.
  */
 import { boundingBox } from '../geometry/rect.ts';
 import type { Rect, Vec } from '../geometry/types.ts';
@@ -10,7 +12,7 @@ import { FREE_TEXT_FONT_SIZE, freeTextBox, freeTextLines } from '../model/freeTe
 import type { Diagram, DiagramNode, FreeText } from '../model/types.ts';
 import { edgePolyline } from '../render/edgeGeometry.ts';
 import { edgeLabelBox, nodeLabelLayout } from '../render/labels.ts';
-import { arrowColors, markerId, nodePaint } from '../render/paint.ts';
+import { arrowColors, markerId, nodePaint, paintParts } from '../render/paint.ts';
 import { smoothPath } from '../render/paths.ts';
 import { shapeSvg } from '../render/shapeSvg.ts';
 import type { SvgElement } from '../render/shapeSvg.ts';
@@ -55,6 +57,12 @@ export function contentBounds(d: Diagram): Rect | null {
   return union(rects);
 }
 
+/** `fill="…"` or `stroke="…"`, plus its opacity attribute for a semi-transparent colour. */
+function paintAttr(attr: 'fill' | 'stroke', color: string): string {
+  const p = paintParts(color);
+  return `${attr}="${p.color}"${p.opacity ? ` ${attr}-opacity="${p.opacity}"` : ''}`;
+}
+
 const element = (el: SvgElement, paint: string): string =>
   `<${el.tag} ${Object.entries(el.attrs)
     .map(([k, v]) => `${k}="${escapeXml(v)}"`)
@@ -63,16 +71,16 @@ const element = (el: SvgElement, paint: string): string =>
 function nodeShape(n: DiagramNode): string {
   const { body, detail } = shapeSvg(n.shape, n.bounds);
   const paint = nodePaint(n);
-  const stroke = `stroke="${paint.stroke ?? SVG_COLORS.ink}" stroke-width="2"`;
-  const out = element(body, `fill="${paint.fill ?? SVG_COLORS.nodeFill}" ${stroke}`);
+  const stroke = `${paintAttr('stroke', paint.stroke ?? SVG_COLORS.ink)} stroke-width="2"`;
+  const out = element(body, `${paintAttr('fill', paint.fill ?? SVG_COLORS.nodeFill)} ${stroke}`);
   return detail ? `${out}\n${element(detail, `fill="none" ${stroke}`)}` : out;
 }
 
 const textAttrs = (size: number, color: string = SVG_COLORS.ink) =>
-  `font-family="${escapeXml(FONT_FAMILY)}" font-size="${size}" fill="${color}" text-anchor="middle"`;
+  `font-family="${escapeXml(FONT_FAMILY)}" font-size="${size}" ${paintAttr('fill', color)} text-anchor="middle"`;
 
 const marker = (id: string, color: string) =>
-  `<marker id="${id}" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L10.5 6 L1 10.5 Z" fill="${color}"/></marker>`;
+  `<marker id="${id}" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L10.5 6 L1 10.5 Z" ${paintAttr('fill', color)}/></marker>`;
 
 function freeText(t: FreeText): string {
   const box = freeTextBox(t);
@@ -132,14 +140,14 @@ export function svgDocument(d: Diagram, padding = SVG_PADDING): SvgDocument {
   out.push('<g>');
   for (const s of Object.values(d.freeStrokes))
     out.push(
-      `<path d="${smoothPath(s.points)}" ${line} stroke="${s.style?.stroke ?? SVG_COLORS.inkSoft}"/>`,
+      `<path d="${smoothPath(s.points)}" ${line} ${paintAttr('stroke', s.style?.stroke ?? SVG_COLORS.inkSoft)}/>`,
     );
   out.push('</g><g>');
   for (const e of Object.values(d.edges)) {
     const color = e.style?.stroke;
     const end = e.directed ? ` marker-end="url(#${markerId(ARROW_ID, color)})"` : '';
     out.push(
-      `<path d="${polylinePath(edgePolyline(d, e))}" ${line} stroke="${color ?? SVG_COLORS.ink}"${end}/>`,
+      `<path d="${polylinePath(edgePolyline(d, e))}" ${line} ${paintAttr('stroke', color ?? SVG_COLORS.ink)}${end}/>`,
     );
   }
   out.push('</g><g>');

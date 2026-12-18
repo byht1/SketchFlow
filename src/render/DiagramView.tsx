@@ -4,7 +4,7 @@ import type { Diagram, DiagramEdge, DiagramNode, FreeStroke, FreeText } from '..
 import { LINE_HEIGHT } from '../shared/text.ts';
 import { edgePolyline } from './edgeGeometry.ts';
 import { edgeLabelBox, nodeLabelLayout } from './labels.ts';
-import { arrowColors, defined, markerId, nodePaint } from './paint.ts';
+import { arrowColors, markerId, nodePaint, paintStyle } from './paint.ts';
 import { smoothPath } from './paths.ts';
 import { shapeSvg } from './shapeSvg.ts';
 
@@ -48,7 +48,7 @@ function ColoredMarkers({ diagram }: { diagram: Diagram }) {
           markerUnits="userSpaceOnUse"
           orient="auto-start-reverse"
         >
-          <path d="M1 1.5 L10.5 6 L1 10.5 Z" fill={c} />
+          <path d="M1 1.5 L10.5 6 L1 10.5 Z" style={paintStyle({ fill: c })} />
         </marker>
       ))}
     </defs>
@@ -58,13 +58,13 @@ function ColoredMarkers({ diagram }: { diagram: Diagram }) {
 function NodeShape({ node }: { node: DiagramNode }) {
   const { body, detail } = shapeSvg(node.shape, node.bounds);
   const paint = nodePaint(node);
-  const stroke = defined({ stroke: paint.stroke });
+  const stroke = paintStyle({ stroke: paint.stroke });
   return (
     <>
       {createElement(body.tag, {
         ...body.attrs,
         className: 'sf-node sf-appear',
-        style: defined({ stroke: paint.stroke, fill: paint.fill }),
+        style: paintStyle({ stroke: paint.stroke, fill: paint.fill }),
       })}
       {detail &&
         createElement(detail.tag, {
@@ -83,7 +83,7 @@ function FreeTextView({ text }: { text: FreeText }) {
       className="sf-free-text sf-appear"
       textAnchor="middle"
       dominantBaseline="central"
-      style={defined({ fill: text.style?.text })}
+      style={paintStyle({ fill: text.style?.text })}
     >
       {freeTextLines(text).map((line, i) => (
         <tspan key={i} x={text.position.x} y={box.y + (i + 0.5) * LINE_HEIGHT}>
@@ -94,7 +94,7 @@ function FreeTextView({ text }: { text: FreeText }) {
   );
 }
 
-function NodeLabel({ node }: { node: DiagramNode }) {
+function NodeLabel({ node, under }: { node: DiagramNode; under: string }) {
   const layout = nodeLabelLayout(node);
   if (!layout) return null;
   return (
@@ -102,7 +102,7 @@ function NodeLabel({ node }: { node: DiagramNode }) {
       className="sf-node-label"
       textAnchor="middle"
       dominantBaseline="central"
-      style={defined({ fill: nodePaint(node).text })}
+      style={paintStyle({ fill: nodePaint(node, under).text })}
     >
       {layout.lines.map((line, i) => (
         <tspan key={i} x={layout.x} y={layout.firstY + i * layout.lineHeight}>
@@ -125,7 +125,7 @@ function EdgeLabel({ diagram, edge }: { diagram: Diagram; edge: DiagramEdge }) {
         y={box.center.y}
         textAnchor="middle"
         dominantBaseline="central"
-        style={defined({ fill: edge.style?.text })}
+        style={paintStyle({ fill: edge.style?.text })}
       >
         {edge.label}
       </text>
@@ -140,7 +140,7 @@ function EdgePath({ diagram, edge }: { diagram: Diagram; edge: DiagramEdge }) {
     <path
       className="sf-edge sf-appear"
       d={d}
-      style={defined({ stroke: edge.style?.stroke })}
+      style={paintStyle({ stroke: edge.style?.stroke })}
       markerEnd={
         edge.directed ? `url(#${markerId(ARROW_MARKER_ID, edge.style?.stroke)})` : undefined
       }
@@ -153,17 +153,25 @@ function FreeStrokePath({ stroke }: { stroke: FreeStroke }) {
     <path
       className="sf-free sf-appear"
       d={smoothPath(stroke.points)}
-      style={defined({ stroke: stroke.style?.stroke })}
+      style={paintStyle({ stroke: stroke.style?.stroke })}
     />
   );
 }
 
 /**
  * Renders the whole diagram: free strokes below, then edges, nodes, labels and
- * free texts on top. Explicit colours are inline styles; auto colours come from
- * the theme tokens in CSS.
+ * free texts on top. Explicit colours are inline styles (a semi-transparent
+ * colour as `#rrggbb` plus `fill-opacity` / `stroke-opacity`); auto colours come
+ * from the theme tokens in CSS. `under` is the canvas background of the theme:
+ * auto text on a semi-transparent fill is chosen for the fill painted over it.
  */
-export const DiagramView = memo(function DiagramView({ diagram }: { diagram: Diagram }) {
+export const DiagramView = memo(function DiagramView({
+  diagram,
+  under = '#ffffff',
+}: {
+  diagram: Diagram;
+  under?: string;
+}) {
   return (
     <g>
       <ColoredMarkers diagram={diagram} />
@@ -184,7 +192,7 @@ export const DiagramView = memo(function DiagramView({ diagram }: { diagram: Dia
       </g>
       <g pointerEvents="none">
         {Object.values(diagram.nodes).map((n) => (
-          <NodeLabel key={n.id} node={n} />
+          <NodeLabel key={n.id} node={n} under={under} />
         ))}
         {Object.values(diagram.edges).map((e) => (
           <EdgeLabel key={e.id} diagram={diagram} edge={e} />

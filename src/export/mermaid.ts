@@ -15,13 +15,24 @@
  * - Connection points (ports) cannot be expressed either: Mermaid chooses where
  *   an edge meets a node, so ports are left out.
  * - Explicit colours: `style n1 stroke:…,fill:…,color:…` per node and
- *   `linkStyle <index> stroke:…,color:…` per edge (index in output order).
+ *   `linkStyle <index> stroke:…,color:…` per edge (index in output order). A
+ *   semi-transparent stroke or fill is `#rrggbb` plus `stroke-opacity:…` /
+ *   `fill-opacity:…`: Mermaid splits styles on commas, so it rejects `rgba(…)`.
+ *   Text keeps `color:#rrggbbaa` (CSS reads 8-digit hex; there is no
+ *   `color-opacity`).
  * - Text is always quoted; `"`, `#`, `&`, `<`, `>`, `|` become Mermaid entity codes and
  *   line breaks become `<br>`.
  */
 import { nodeCenter } from '../model/shapeGeometry.ts';
 import type { Diagram, DiagramNode, EdgeStyle } from '../model/types.ts';
-import { nodePaint } from '../render/paint.ts';
+import { nodePaint, paintParts } from '../render/paint.ts';
+
+/** `prop:#rrggbb`, plus `prop-opacity:…` for a semi-transparent stroke or fill. */
+function cssPaint(prop: 'stroke' | 'fill', color: string | undefined): string | undefined {
+  if (!color) return undefined;
+  const p = paintParts(color);
+  return p.opacity ? `${prop}:${p.color},${prop}-opacity:${p.opacity}` : `${prop}:${p.color}`;
+}
 
 /** Text inside a quoted Mermaid label. Empty labels become a single space. */
 export function mermaidText(label: string): string {
@@ -94,14 +105,14 @@ export function toMermaid(d: Diagram): string {
   for (const n of ordered) {
     const p = nodePaint(n);
     const parts = [
-      p.stroke && `stroke:${p.stroke}`,
-      p.fill && `fill:${p.fill}`,
+      cssPaint('stroke', p.stroke),
+      cssPaint('fill', p.fill),
       p.text && `color:${p.text}`,
     ].filter(Boolean);
     if (parts.length > 0) lines.push(`  style ${ids.get(n.id)!} ${parts.join(',')}`);
   }
   edgeLines.forEach(({ style }, i) => {
-    const parts = [style?.stroke && `stroke:${style.stroke}`, style?.text && `color:${style.text}`];
+    const parts = [cssPaint('stroke', style?.stroke), style?.text && `color:${style.text}`];
     const css = parts.filter(Boolean).join(',');
     if (css) lines.push(`  linkStyle ${i} ${css}`);
   });
