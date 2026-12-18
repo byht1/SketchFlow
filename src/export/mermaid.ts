@@ -12,6 +12,8 @@
  * - Edges: `-->` for arrows, `---` for lines, labels as `-->|"…"|`.
  * - Edges not bound to two nodes, free strokes and free texts cannot be
  *   expressed; they are skipped and counted in a `%%` comment.
+ * - Connection points (ports) cannot be expressed either: Mermaid chooses where
+ *   an edge meets a node, so ports are left out.
  * - Explicit colours: `style n1 stroke:…,fill:…,color:…` per node and
  *   `linkStyle <index> stroke:…,color:…` per edge (index in output order).
  * - Text is always quoted; `"`, `#`, `&`, `<`, `>`, `|` become Mermaid entity codes and

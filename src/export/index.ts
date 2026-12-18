@@ -2,7 +2,7 @@
 export { toSvg, svgDocument, contentBounds, SVG_COLORS, SVG_PADDING } from './svg.ts';
 export type { SvgDocument } from './svg.ts';
 export { toPng, pngScale } from './png.ts';
-export { toDrawio, htmlLabel, sideFraction } from './drawio.ts';
+export { toDrawio, htmlLabel, portFraction } from './drawio.ts';
 export { toMermaid, mermaidText, readingOrder } from './mermaid.ts';
 export {
   serialize,
